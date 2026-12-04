@@ -16,7 +16,7 @@ companies, profiles (role, company_id), jobs (slug for public link), candidates,
 
 - Never put secret keys (service_role, AI API keys) in frontend code or .env. Secrets go in Supabase Edge Function secrets.
 - Every new table must have Row Level Security enabled with policies.
-- Database changes: write the SQL as a new file in supabase/migrations/ and tell me to run it. Don't assume it has been applied.
+- Never add or edit files in supabase/migrations/. If a task needs a database change, stop and describe the exact change needed so I can ask Lovable to make it.
 - Admins have no company_id; when an admin creates jobs/candidates, company_id must be passed explicitly.
 - Keep changes small and focused. Don't refactor unrelated code.
 - Use npm with legacy-peer-deps (see .npmrc).
