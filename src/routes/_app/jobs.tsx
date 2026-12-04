@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, UserPlus } from "lucide-react";
 import { jobsQuery, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AddCandidateDialog } from "@/components/ats/AddCandidateDialog";
 import { JobFormDialog } from "@/components/ats/JobFormDialog";
 
 export const Route = createFileRoute("/_app/jobs")({
@@ -17,6 +18,7 @@ function JobsPage() {
   const { data: jobs = [], isLoading } = useQuery(jobsQuery);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Job | null>(null);
+  const [addCandidateJobId, setAddCandidateJobId] = useState<string | null>(null);
 
   return (
     <div className="space-y-4">
@@ -30,7 +32,7 @@ function JobsPage() {
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
-            <TableRow><TableHead>Title</TableHead><TableHead>Contact</TableHead><TableHead>Status</TableHead><TableHead>Public link</TableHead><TableHead className="w-24" /></TableRow>
+            <TableRow><TableHead>Title</TableHead><TableHead>Contact</TableHead><TableHead>Status</TableHead><TableHead>Public link</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
@@ -46,8 +48,11 @@ function JobsPage() {
                   <TableCell className="text-sm"><div>{j.contact_name || "—"}</div><div className="text-muted-foreground">{j.contact_email}</div></TableCell>
                   <TableCell><Badge variant={j.status === "open" ? "default" : "secondary"}>{j.status === "open" ? "Open" : "Closed"}</Badge></TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">/apply/{j.slug}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" onClick={() => { setEditing(j); setOpen(true); }}><Pencil className="size-3.5" /> Edit</Button>
+                  <TableCell className="whitespace-nowrap text-right">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => setAddCandidateJobId(j.id)}><UserPlus className="size-3.5" /> Add candidate</Button>
+                      <Button variant="ghost" size="sm" onClick={() => { setEditing(j); setOpen(true); }}><Pencil className="size-3.5" /> Edit</Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
@@ -56,6 +61,14 @@ function JobsPage() {
         </Table>
       </div>
       <JobFormDialog open={open} onOpenChange={setOpen} job={editing} />
+      <AddCandidateDialog
+        open={addCandidateJobId !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setAddCandidateJobId(null);
+        }}
+        jobs={jobs}
+        defaultJobId={addCandidateJobId ?? ""}
+      />
     </div>
   );
 }
