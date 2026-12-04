@@ -1,0 +1,61 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Pencil, Plus } from "lucide-react";
+import { jobsQuery, type Job } from "@/lib/ats";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { JobFormDialog } from "@/components/ats/JobFormDialog";
+
+export const Route = createFileRoute("/_app/jobs")({
+  head: () => ({ meta: [{ title: "Jobs — Hirebase" }] }),
+  component: JobsPage,
+});
+
+function JobsPage() {
+  const { data: jobs = [], isLoading } = useQuery(jobsQuery);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Job | null>(null);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Jobs</h1>
+          <p className="text-sm text-muted-foreground">{jobs.length} {jobs.length === 1 ? "position" : "positions"}</p>
+        </div>
+        <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" /> New job</Button>
+      </div>
+      <div className="rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Title</TableHead><TableHead>Contact</TableHead><TableHead>Status</TableHead><TableHead>Public link</TableHead><TableHead className="w-24" /></TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow><TableCell colSpan={5} className="text-muted-foreground">Loading…</TableCell></TableRow>
+            ) : jobs.length === 0 ? (
+              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No jobs yet. Create your first one.</TableCell></TableRow>
+            ) : (
+              jobs.map((j) => (
+                <TableRow key={j.id}>
+                  <TableCell className="font-medium">
+                    <Link to="/board" search={{ job: j.id, q: "" }} className="hover:underline">{j.title}</Link>
+                  </TableCell>
+                  <TableCell className="text-sm"><div>{j.contact_name || "—"}</div><div className="text-muted-foreground">{j.contact_email}</div></TableCell>
+                  <TableCell><Badge variant={j.status === "open" ? "default" : "secondary"}>{j.status === "open" ? "Open" : "Closed"}</Badge></TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">/apply/{j.slug}</TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="sm" onClick={() => { setEditing(j); setOpen(true); }}><Pencil className="size-3.5" /> Edit</Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      <JobFormDialog open={open} onOpenChange={setOpen} job={editing} />
+    </div>
+  );
+}
