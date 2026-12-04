@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { AppShell } from "@/components/ats/AppShell";
@@ -11,6 +11,7 @@ export const Route = createFileRoute("/_app")({
 function CustomerLayout() {
   const { session, profile, loading } = useAuth();
   const navigate = useNavigate();
+  const isBoard = Boolean(useMatch({ from: "/_app/board", shouldThrow: false }));
   useEffect(() => {
     if (loading) return;
     if (!session) navigate({ to: "/login", replace: true });
@@ -25,7 +26,7 @@ function CustomerLayout() {
       </AppShell>
     );
   return (
-    <AppShell>
+    <AppShell wide={isBoard}>
       <Outlet />
     </AppShell>
   );

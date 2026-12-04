@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Github, Linkedin, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,9 +35,11 @@ function BoardPage() {
   const { data: apps = [], isLoading } = useQuery(applicationsQuery);
   const [addOpen, setAddOpen] = useState(false);
   const [rejectedOpen, setRejectedOpen] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
+  const activeApp = useMemo(() => (activeId ? apps.find((a) => a.id === activeId) ?? null : null), [apps, activeId]);
   const byStage = useMemo(() => {
     const m = Object.fromEntries(STAGES.map((s) => [s, [] as ApplicationRow[]])) as Record<Stage, ApplicationRow[]>;
     visible.forEach((a) => m[a.stage].push(a));
@@ -62,7 +64,12 @@ function BoardPage() {
     onSettled: () => qc.invalidateQueries({ queryKey: applicationsQuery.queryKey }),
   });
 
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id));
+  }
+
   function onDragEnd(e: DragEndEvent) {
+    setActiveId(null);
     const stage = e.over?.id as Stage | undefined;
     const app = apps.find((a) => a.id === e.active.id);
     if (stage && app && app.stage !== stage) move.mutate({ id: app.id, stage });
@@ -89,8 +96,14 @@ function BoardPage() {
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+        <DndContext
+          sensors={sensors}
+          autoScroll={{ layoutShiftCompensation: false, canScroll: (el) => el.scrollHeight > el.clientHeight }}
+          onDragStart={onDragStart}
+          onDragCancel={() => setActiveId(null)}
+          onDragEnd={onDragEnd}
+        >
+          <div className="flex gap-3 overflow-x-auto pb-2 lg:overflow-x-visible">
             {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} />)}
             {rejectedOpen ? (
               <Column stage="rejected" items={byStage.rejected} onCollapse={() => setRejectedOpen(false)} />
@@ -98,6 +111,7 @@ function BoardPage() {
               <CollapsedRejected count={byStage.rejected.length} onExpand={() => setRejectedOpen(true)} />
             )}
           </div>
+          <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
       )}
       <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || undefined} />
@@ -108,7 +122,7 @@ function BoardPage() {
 function Column({ stage, items, onCollapse }: { stage: Stage; items: ApplicationRow[]; onCollapse?: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
-    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex w-64 shrink-0 flex-col rounded-lg border bg-muted/60 transition-colors", isOver && "border-primary bg-accent")}>
+    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex w-64 shrink-0 flex-col rounded-lg border bg-muted/60 transition-colors lg:w-auto lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
       <header className="flex items-center gap-2 px-3 py-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{STAGE_LABELS[stage]}</h2>
         <span className="rounded-full bg-background px-1.5 text-xs font-medium text-muted-foreground">{items.length}</span>
@@ -134,10 +148,30 @@ function CollapsedRejected({ count, onExpand }: { count: number; onExpand: () =>
 }
 
 function Card({ app }: { app: ApplicationRow }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: app.id });
-  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: app.id });
   return (
-    <article ref={setNodeRef} style={style} {...listeners} {...attributes} className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-xs active:cursor-grabbing", isDragging && "relative z-10 shadow-lg")}>
+    <article
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-xs active:cursor-grabbing", isDragging && "opacity-40")}
+    >
+      <CardDetails app={app} />
+    </article>
+  );
+}
+
+function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boolean }) {
+  return (
+    <article className={cn("rounded-md border bg-card p-2.5 text-sm shadow-xs", overlay && "cursor-grabbing shadow-lg")}>
+      <CardDetails app={app} />
+    </article>
+  );
+}
+
+function CardDetails({ app }: { app: ApplicationRow }) {
+  return (
+    <>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{app.candidate.name}</p>
@@ -150,6 +184,6 @@ function Card({ app }: { app: ApplicationRow }) {
       </div>
       <p className="mt-1.5 truncate text-xs text-primary">{app.job.title}</p>
       {app.candidate.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{app.candidate.notes}</p>}
-    </article>
+    </>
   );
 }
