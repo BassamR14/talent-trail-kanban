@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { applicationSchema, cvError, type ApplyResult } from "@/lib/apply";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { applicationSchema, cvError, MAX_CV_BYTES, type ApplyResult } from "@/lib/apply";
 
 export type PublicJob = {
   title: string;
@@ -118,4 +120,54 @@ export const submitApplication = createServerFn({ method: "POST" })
       }
     }
     return { ok: true };
+  });
+
+export const uploadApplicationCv = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => {
+    if (!(d instanceof FormData)) throw new Error("Invalid form data");
+    const applicationId = z.string().uuid().parse(d.get("application_id"));
+    const file = d.get("cv");
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose a CV to upload");
+    return { applicationId, file };
+  })
+  .handler(async ({ data, context }) => {
+    const fileError = cvError(data.file);
+    if (fileError || data.file.size > MAX_CV_BYTES) throw new Error(fileError ?? "CV must be 5 MB or smaller");
+
+    const { data: application, error: applicationError } = await context.supabase
+      .from("applications")
+      .select("id,job_id")
+      .eq("id", data.applicationId)
+      .maybeSingle();
+    if (applicationError) throw new Error("Could not verify access to this application");
+    if (!application) {
+      setResponseStatus(403);
+      throw new Error("Forbidden: application access required");
+    }
+
+    const { data: job, error: jobError } = await context.supabase
+      .from("jobs")
+      .select("company_id")
+      .eq("id", application.job_id)
+      .maybeSingle();
+    if (jobError || !job) {
+      setResponseStatus(403);
+      throw new Error("Forbidden: application access required");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const path = `${job.company_id}/${application.id}.pdf`;
+    const { error: uploadError } = await supabaseAdmin.storage.from("cvs").upload(path, await data.file.arrayBuffer(), {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+    if (uploadError) throw new Error("Could not upload the CV");
+
+    const { error: updateError } = await supabaseAdmin
+      .from("applications")
+      .update({ cv_path: path })
+      .eq("id", application.id);
+    if (updateError) throw new Error("Could not save the CV");
+    return { ok: true as const };
   });

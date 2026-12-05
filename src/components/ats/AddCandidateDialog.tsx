@@ -1,8 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadApplicationCv } from "@/lib/apply.functions";
+import { cvError } from "@/lib/apply";
 import { invalidateRelatedQueries, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,30 +27,48 @@ type Values = z.infer<typeof schema>;
 
 export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, companyId }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; defaultJobId?: string; companyId: string | undefined }) {
   const qc = useQueryClient();
+  const uploadCv = useServerFn(uploadApplicationCv);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
+  const [cv, setCv] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setError(null);
       setValues({ job_id: defaultJobId ?? "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
+      setCv(null);
+      if (fileInput.current) fileInput.current.value = "";
     }
   }, [open, defaultJobId]);
 
   const save = useMutation({
-    mutationFn: async ({ job_id, ...c }: Values) => {
+    mutationFn: async ({ values: { job_id, ...c }, cv }: { values: Values; cv: File | null }) => {
       const { data, error } = await supabase
         .from("candidates")
         .insert({ ...c, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
         .select("id")
         .single();
       if (error) throw error;
-      const app = await supabase.from("applications").insert({ candidate_id: data.id, job_id });
+      const app = await supabase.from("applications").insert({ candidate_id: data.id, job_id }).select("id").single();
       if (app.error) throw app.error;
+      if (cv) {
+        const formData = new FormData();
+        formData.set("application_id", app.data.id);
+        formData.set("cv", cv);
+        try {
+          await uploadCv({ data: formData });
+          return { cvUploadFailed: false };
+        } catch {
+          return { cvUploadFailed: true };
+        }
+      }
+      return { cvUploadFailed: false };
     },
-    onSuccess: () => {
+    onSuccess: ({ cvUploadFailed }) => {
       void invalidateRelatedQueries(qc, "applications");
-      toast.success("Candidate added");
+      if (cvUploadFailed) toast.error("Candidate added, but the CV could not be uploaded. You can upload it later.");
+      else toast.success("Candidate added");
       onOpenChange(false);
     },
     onError: () => setError("Could not add the candidate. Please try again."),
@@ -57,7 +78,9 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
     e.preventDefault();
     const parsed = schema.safeParse(values);
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Invalid input");
-    save.mutate(parsed.data);
+    const cvValidationError = cvError(cv);
+    if (cvValidationError) return setError(cvValidationError);
+    save.mutate({ values: parsed.data, cv });
   }
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((s) => ({ ...s, [k]: e.target.value }));
 
@@ -80,6 +103,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
             <div className="space-y-1.5"><Label htmlFor="c-gh">GitHub URL</Label><Input id="c-gh" value={values.github_url} onChange={set("github_url")} placeholder="https://github.com/…" /></div>
           </div>
           <div className="space-y-1.5"><Label htmlFor="c-notes">Notes</Label><Textarea id="c-notes" rows={3} value={values.notes} onChange={set("notes")} /></div>
+          <div className="space-y-1.5"><Label htmlFor="c-cv">CV (optional, PDF, max 5 MB)</Label><Input ref={fileInput} id="c-cv" type="file" accept="application/pdf,.pdf" className="h-12 cursor-pointer border-0 bg-transparent px-0 shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0 leading-[3rem] file:mr-3 file:cursor-pointer file:align-middle file:rounded-md file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90" onChange={(e) => setCv(e.target.files?.[0] ?? null)} /></div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

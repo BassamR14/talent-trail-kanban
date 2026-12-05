@@ -62,3 +62,11 @@ Tables: companies, profiles (role, company_id), jobs (slug for public link), can
 - Keep changes small and focused. Don't refactor unrelated code.
 - Use npm with legacy-peer-deps (see .npmrc).
 - Before finishing a task, run the linter, tests and `npm run build`, and report the results.
+
+### Commit messages
+
+- Format: a short summary line (max ~72 chars, prefixed with feat:, fix:, docs:, chore: or refactor:), a blank line, then a body.
+- The body explains WHAT changed and WHY, as bullet points, naming the main files or components touched.
+- Mention database or security-relevant changes explicitly (e.g. "uses service role after RLS check").
+- If something was intentionally left out or needs a follow-up, say so in the body.
+- Only skip the body for trivial changes (typo, formatting).

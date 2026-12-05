@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, FileText, Github, Linkedin, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Github, Linkedin, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
@@ -16,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { useAdminCompany } from "@/lib/admin-company";
 import { companyIdForRole } from "@/lib/admin";
+import { uploadApplicationCv } from "@/lib/apply.functions";
+import { cvError } from "@/lib/apply";
 
 const searchSchema = z.object({
   job: fallback(z.string(), "").default(""),
@@ -195,6 +198,25 @@ async function openCv(path: string) {
 }
 
 function CardDetails({ app }: { app: ApplicationRow }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const qc = useQueryClient();
+  const uploadCv = useServerFn(uploadApplicationCv);
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const fileError = cvError(file);
+      if (fileError) throw new Error(fileError);
+      const formData = new FormData();
+      formData.set("application_id", app.id);
+      formData.set("cv", file);
+      await uploadCv({ data: formData });
+    },
+    onSuccess: () => {
+      void invalidateRelatedQueries(qc, "applications");
+      toast.success("CV uploaded");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload the CV."),
+  });
+
   return (
     <>
       <div className="flex items-start gap-2">
@@ -210,6 +232,8 @@ function CardDetails({ app }: { app: ApplicationRow }) {
       </div>
       <p className="mt-1.5 truncate text-xs text-primary">{app.job.title}</p>
       {app.candidate.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{app.candidate.notes}</p>}
+      <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); fileInput.current?.click(); }} disabled={upload.isPending} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"><Upload className="size-3" />{upload.isPending ? "Uploading CV…" : app.cv_path ? "Replace CV" : "Upload CV"}</button>
+      <input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="Choose CV PDF" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} />
     </>
   );
 }
