@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
+import { useAdminCompany } from "@/lib/admin-company";
 import { AppShell } from "@/components/ats/AppShell";
 
 export const Route = createFileRoute("/_app")({
@@ -10,24 +11,25 @@ export const Route = createFileRoute("/_app")({
 
 function CustomerLayout() {
   const { session, profile, loading } = useAuth();
+  const { selectedCompany, selectionReady, companiesLoading } = useAdminCompany();
   const navigate = useNavigate();
   const isBoard = Boolean(useMatch({ from: "/_app/board", shouldThrow: false }));
-  useEffect(() => {
-    if (loading) return;
-    if (!session) navigate({ to: "/login", replace: true });
-    else if (profile?.role === "admin") navigate({ to: "/admin", replace: true });
-  }, [loading, session, profile, navigate]);
+  const isAdmin = profile?.role === "admin";
+  const adminLoading = isAdmin && (!selectionReady || companiesLoading);
 
-  if (loading || !session || profile?.role !== "customer") return <div className="min-h-screen bg-muted/40" />;
-  if (!profile.company_id)
+  useEffect(() => {
+    if (loading || adminLoading) return;
+    if (!session) navigate({ to: "/login", replace: true });
+    else if (isAdmin && !selectedCompany) navigate({ to: "/admin/companies", replace: true });
+  }, [loading, adminLoading, session, isAdmin, selectedCompany, navigate]);
+
+  if (loading || adminLoading || !session || (isAdmin && !selectedCompany)) return <div className="min-h-screen bg-muted/40" />;
+  if (!isAdmin && profile?.role !== "customer") return <div className="min-h-screen bg-muted/40" />;
+  if (!isAdmin && !profile.company_id)
     return (
       <AppShell nav={false}>
         <p className="text-sm text-muted-foreground">Your account isn't linked to a company yet. Ask your administrator to assign one.</p>
       </AppShell>
     );
-  return (
-    <AppShell wide={isBoard}>
-      <Outlet />
-    </AppShell>
-  );
+  return <AppShell wide={isBoard}><Outlet /></AppShell>;
 }

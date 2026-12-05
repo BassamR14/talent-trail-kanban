@@ -13,6 +13,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AddCandidateDialog } from "@/components/ats/AddCandidateDialog";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
+import { useAdminCompany } from "@/lib/admin-company";
+import { companyIdForRole } from "@/lib/admin";
 
 const searchSchema = z.object({
   job: fallback(z.string(), "").default(""),
@@ -21,7 +24,14 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_app/board")({
   validateSearch: zodValidator(searchSchema),
-  head: () => ({ meta: [{ title: "Pipeline — Hirebase" }] }),
+  head: () => ({ meta: [
+    { title: "Pipeline — Hirebase" },
+    { name: "description", content: "Move candidates through your company's hiring pipeline." },
+    { property: "og:title", content: "Pipeline — Hirebase" },
+    { property: "og:description", content: "Move candidates through your company's hiring pipeline." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: BoardPage,
 });
 
@@ -31,8 +41,12 @@ function BoardPage() {
   const { job, q } = Route.useSearch();
   const navigate = Route.useNavigate();
   const qc = useQueryClient();
-  const { data: jobs = [] } = useQuery(jobsQuery);
-  const { data: apps = [], isLoading } = useQuery(applicationsQuery);
+  const { profile } = useAuth();
+  const { selectedCompanyId } = useAdminCompany();
+  const companyId = companyIdForRole(profile?.role ?? "customer", selectedCompanyId);
+  const applicationOptions = applicationsQuery(companyId);
+  const { data: jobs = [] } = useQuery(jobsQuery(companyId));
+  const { data: apps = [], isLoading } = useQuery(applicationOptions);
   const [addOpen, setAddOpen] = useState(false);
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -52,16 +66,16 @@ function BoardPage() {
       if (error) throw error;
     },
     onMutate: async ({ id, stage }) => {
-      await qc.cancelQueries({ queryKey: applicationsQuery.queryKey });
-      const prev = qc.getQueryData<ApplicationRow[]>(applicationsQuery.queryKey);
-      qc.setQueryData<ApplicationRow[]>(applicationsQuery.queryKey, (old) => old?.map((a) => (a.id === id ? { ...a, stage } : a)));
+      await qc.cancelQueries({ queryKey: applicationOptions.queryKey });
+      const prev = qc.getQueryData<ApplicationRow[]>(applicationOptions.queryKey);
+      qc.setQueryData<ApplicationRow[]>(applicationOptions.queryKey, (old) => old?.map((a) => (a.id === id ? { ...a, stage } : a)));
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      qc.setQueryData(applicationsQuery.queryKey, ctx?.prev);
+      qc.setQueryData(applicationOptions.queryKey, ctx?.prev);
       toast.error("Could not move the candidate.");
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: applicationsQuery.queryKey }),
+    onSettled: () => qc.invalidateQueries({ queryKey: applicationOptions.queryKey }),
   });
 
   function onDragStart(e: DragStartEvent) {
@@ -114,7 +128,7 @@ function BoardPage() {
           <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
       )}
-      <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || undefined} />
+      <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || ""} companyId={companyId} />
     </div>
   );
 }

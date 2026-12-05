@@ -22,7 +22,7 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; defaultJobId?: string }) {
+export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, companyId }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; defaultJobId?: string; companyId: string | undefined }) {
   const qc = useQueryClient();
   const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId }: {
     mutationFn: async ({ job_id, ...c }: Values) => {
       const { data, error } = await supabase
         .from("candidates")
-        .insert({ ...c, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null })
+        .insert({ ...c, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
         .select("id")
         .single();
       if (error) throw error;

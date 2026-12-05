@@ -1,0 +1,8 @@
+# Admin area
+
+- [x] Add persistent admin company selection and shared role-aware navigation.
+- [x] Reuse Jobs and Pipeline with company-scoped admin queries and creates.
+- [x] Build Companies and Users admin pages.
+- [x] Add the secure create-user server handler (the project blocks new Supabase Edge Functions).
+- [x] Add focused tests and verify signed-out routing and anonymous-request rejection.
+- [ ] Verify the signed-in admin flow in a real browser session (blocked: this user-managed Supabase project cannot mint a test session).

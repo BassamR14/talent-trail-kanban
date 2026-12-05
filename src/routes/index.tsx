@@ -3,7 +3,14 @@ import { useEffect } from "react";
 import { homeForRole, useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Hirebase — Applicant tracking" }] }),
+  head: () => ({ meta: [
+    { title: "Hirebase — Applicant tracking" },
+    { name: "description", content: "Multi-tenant hiring pipelines for recruiters and customer teams." },
+    { property: "og:title", content: "Hirebase — Applicant tracking" },
+    { property: "og:description", content: "Multi-tenant hiring pipelines for recruiters and customer teams." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: Index,
 });
 

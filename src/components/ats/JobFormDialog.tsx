@@ -21,7 +21,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 const empty: Values = { title: "", description: "", contact_name: "", contact_email: "", status: "open" };
 
-export function JobFormDialog({ open, onOpenChange, job }: { open: boolean; onOpenChange: (o: boolean) => void; job: Job | null }) {
+export function JobFormDialog({ open, onOpenChange, job, companyId }: { open: boolean; onOpenChange: (o: boolean) => void; job: Job | null; companyId: string | undefined }) {
   const qc = useQueryClient();
   const [values, setValues] = useState<Values>(empty);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function JobFormDialog({ open, onOpenChange, job }: { open: boolean; onOp
     mutationFn: async (v: Values) => {
       const res = job
         ? await supabase.from("jobs").update(v).eq("id", job.id)
-        : await supabase.from("jobs").insert({ ...v, slug: makeSlug(v.title) });
+        : await supabase.from("jobs").insert({ ...v, slug: makeSlug(v.title), ...(companyId ? { company_id: companyId } : {}) });
       if (res.error) throw res.error;
     },
     onSuccess: () => {

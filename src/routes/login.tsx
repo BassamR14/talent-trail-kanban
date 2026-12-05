@@ -8,7 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/login")({
-  head: () => ({ meta: [{ title: "Sign in — Hirebase" }] }),
+  head: () => ({ meta: [
+    { title: "Sign in — Hirebase" },
+    { name: "description", content: "Sign in to your Hirebase recruiting workspace." },
+    { property: "og:title", content: "Sign in — Hirebase" },
+    { property: "og:description", content: "Sign in to your Hirebase recruiting workspace." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: LoginPage,
 });
 

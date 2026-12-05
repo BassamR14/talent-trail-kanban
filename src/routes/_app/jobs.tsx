@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pencil, Plus, UserPlus } from "lucide-react";
 import { jobsQuery, type Job } from "@/lib/ats";
+import { useAuth } from "@/lib/auth";
+import { useAdminCompany } from "@/lib/admin-company";
+import { companyIdForRole } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -10,12 +13,22 @@ import { AddCandidateDialog } from "@/components/ats/AddCandidateDialog";
 import { JobFormDialog } from "@/components/ats/JobFormDialog";
 
 export const Route = createFileRoute("/_app/jobs")({
-  head: () => ({ meta: [{ title: "Jobs — Hirebase" }] }),
+  head: () => ({ meta: [
+    { title: "Jobs — Hirebase" },
+    { name: "description", content: "Create and manage your company's open and closed jobs." },
+    { property: "og:title", content: "Jobs — Hirebase" },
+    { property: "og:description", content: "Create and manage your company's open and closed jobs." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: JobsPage,
 });
 
 function JobsPage() {
-  const { data: jobs = [], isLoading } = useQuery(jobsQuery);
+  const { profile } = useAuth();
+  const { selectedCompanyId } = useAdminCompany();
+  const companyId = companyIdForRole(profile?.role ?? "customer", selectedCompanyId);
+  const { data: jobs = [], isLoading } = useQuery(jobsQuery(companyId));
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Job | null>(null);
   const [addCandidateJobId, setAddCandidateJobId] = useState<string | null>(null);
@@ -60,7 +73,7 @@ function JobsPage() {
           </TableBody>
         </Table>
       </div>
-      <JobFormDialog open={open} onOpenChange={setOpen} job={editing} />
+      <JobFormDialog open={open} onOpenChange={setOpen} job={editing} companyId={companyId} />
       <AddCandidateDialog
         open={addCandidateJobId !== null}
         onOpenChange={(isOpen) => {
@@ -68,6 +81,7 @@ function JobsPage() {
         }}
         jobs={jobs}
         defaultJobId={addCandidateJobId ?? ""}
+        companyId={companyId}
       />
     </div>
   );

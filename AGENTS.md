@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 - Tenant isolation is enforced by RLS via `public.is_admin()` and `public.current_company_id()`; browser code queries Supabase directly with the anon client. Why: one source of truth for access, no duplicated checks.
-- jobs/candidates `company_id` defaults to `current_company_id()`, so the client never sends it. Why: customers cannot pick another tenant.
+- Customers omit jobs/candidates `company_id` so it defaults to `current_company_id()`; admins pass the selected company explicitly. Why: customers cannot pick another tenant, and admins have no tenant of their own.
 - Profiles have no self-update policy; role/company changes are admin-only. Why: prevents privilege escalation.
 - Signed-in pages use `ssr: false` and the `AuthProvider` in `src/lib/auth.tsx`. Why: session lives in the browser.
 - Shared queries and pure helpers live in `src/lib/ats.ts`, not route files. Why: route files may only export Route.
