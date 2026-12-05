@@ -1,4 +1,26 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+
+export const queryKeys = {
+  companies: ["companies"] as const,
+  jobs: (companyId?: string) => (companyId === undefined ? (["jobs"] as const) : (["jobs", companyId] as const)),
+  applications: (companyId?: string) =>
+    companyId === undefined ? (["applications"] as const) : (["applications", companyId] as const),
+  adminUsers: ["admin-users"] as const,
+};
+
+const INVALIDATION_DEPS = {
+  jobs: [queryKeys.jobs(), queryKeys.companies, queryKeys.applications()],
+  applications: [queryKeys.applications(), queryKeys.jobs(), queryKeys.companies],
+  users: [queryKeys.adminUsers, queryKeys.companies],
+  companies: [queryKeys.companies],
+} as const;
+
+export type InvalidationScope = keyof typeof INVALIDATION_DEPS;
+
+export function invalidateRelatedQueries(qc: Pick<QueryClient, "invalidateQueries">, scope: InvalidationScope) {
+  return Promise.all(INVALIDATION_DEPS[scope].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
 
 export const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -43,7 +65,7 @@ export type Company = {
 };
 
 export const companiesQuery = {
-  queryKey: ["companies"],
+  queryKey: queryKeys.companies,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("companies")
@@ -61,7 +83,7 @@ export const companiesQuery = {
 
 export function jobsQuery(companyId?: string) {
   return {
-    queryKey: ["jobs", companyId ?? "current"],
+    queryKey: queryKeys.jobs(companyId ?? "current"),
     queryFn: async () => {
       let query = supabase.from("jobs").select("*");
       if (companyId) query = query.eq("company_id", companyId);
@@ -83,7 +105,7 @@ export type ApplicationRow = {
 
 export function applicationsQuery(companyId?: string) {
   return {
-    queryKey: ["applications", companyId ?? "current"],
+    queryKey: queryKeys.applications(companyId ?? "current"),
     queryFn: async () => {
       let query = supabase
         .from("applications")

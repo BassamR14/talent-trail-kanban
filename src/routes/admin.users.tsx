@@ -5,6 +5,7 @@ import { Pencil, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createUserSchema, filterUsers, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
+import { invalidateRelatedQueries, queryKeys } from "@/lib/ats";
 import { useAdminCompany } from "@/lib/admin-company";
 import { useAuth } from "@/lib/auth";
 import { createUser } from "@/lib/users.functions";
@@ -59,7 +60,7 @@ function UsersPage() {
   const qc = useQueryClient();
   const isEditingSelf = Boolean(editingId && profile?.id === editingId);
   const usersQuery = useQuery({
-    queryKey: ["admin-users"],
+    queryKey: queryKeys.adminUsers,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
@@ -95,8 +96,7 @@ function UsersPage() {
       setEditingId(null);
       setValues(empty);
       setError(null);
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
-      qc.invalidateQueries({ queryKey: ["companies"] });
+      void invalidateRelatedQueries(qc, "users");
       toast.success(payload.mode === "edit" ? "User updated" : "User created");
     },
     onError: (cause, payload) =>

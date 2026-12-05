@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { filterAndSortCompanies, type CompanySort } from "@/lib/admin";
+import { invalidateRelatedQueries } from "@/lib/ats";
 import { useAdminCompany } from "@/lib/admin-company";
 import { SearchInput } from "@/components/ats/SearchInput";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ function CompaniesPage() {
     onSuccess: () => {
       setName("");
       setError(null);
-      qc.invalidateQueries({ queryKey: ["companies"] });
+      void invalidateRelatedQueries(qc, "companies");
       toast.success("Company created");
     },
     onError: () => setError("Could not create the company. Please try again."),

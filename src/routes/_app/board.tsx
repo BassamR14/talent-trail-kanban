@@ -7,7 +7,7 @@ import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, use
 import { ChevronLeft, ChevronRight, Github, Linkedin, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { applicationsQuery, filterApplications, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
+import { applicationsQuery, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -75,7 +75,7 @@ function BoardPage() {
       qc.setQueryData(applicationOptions.queryKey, ctx?.prev);
       toast.error("Could not move the candidate.");
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: applicationOptions.queryKey }),
+    onSettled: () => invalidateRelatedQueries(qc, "applications"),
   });
 
   function onDragStart(e: DragStartEvent) {

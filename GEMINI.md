@@ -20,3 +20,4 @@ companies, profiles (role, company_id), jobs (slug for public link), candidates,
 - Admins have no company_id; when an admin creates jobs/candidates, company_id must be passed explicitly.
 - Keep changes small and focused. Don't refactor unrelated code.
 - Use npm with legacy-peer-deps (see .npmrc).
+- Every mutation must invalidate all cached data that depends on it (use the shared query keys/helper in src/lib/).

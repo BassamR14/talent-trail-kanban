@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { makeSlug, type Job } from "@/lib/ats";
+import { invalidateRelatedQueries, makeSlug, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +41,7 @@ export function JobFormDialog({ open, onOpenChange, job, companyId }: { open: bo
       if (res.error) throw res.error;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["jobs"] });
+      void invalidateRelatedQueries(qc, "jobs");
       toast.success(job ? "Job updated" : "Job created");
       onOpenChange(false);
     },

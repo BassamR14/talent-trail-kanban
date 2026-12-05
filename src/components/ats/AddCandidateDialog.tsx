@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import type { Job } from "@/lib/ats";
+import { invalidateRelatedQueries, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,7 +46,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
       if (app.error) throw app.error;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["applications"] });
+      void invalidateRelatedQueries(qc, "applications");
       toast.success("Candidate added");
       onOpenChange(false);
     },
