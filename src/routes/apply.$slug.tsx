@@ -191,7 +191,13 @@ function ApplyPage() {
               </Field>
             </div>
             <Field id="cv" label="CV (optional, PDF, max 5 MB)" error={errors.cv}>
-              <Input id="cv" name="cv" type="file" accept="application/pdf,.pdf" />
+              <Input
+                id="cv"
+                name="cv"
+                type="file"
+                accept="application/pdf,.pdf"
+                className="h-12 cursor-pointer border-0 bg-transparent px-0 shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0 leading-[3rem] file:mr-3 file:cursor-pointer file:align-middle file:rounded-md file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90"
+              />
             </Field>
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
               <label htmlFor="website">Website</label>
