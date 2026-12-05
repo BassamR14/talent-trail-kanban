@@ -1,13 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { filterAndSortCompanies, type CompanySort } from "@/lib/admin";
 import { useAdminCompany } from "@/lib/admin-company";
+import { SearchInput } from "@/components/ats/SearchInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const headMeta = [
@@ -28,9 +31,15 @@ export const Route = createFileRoute("/admin/companies")({
 function CompaniesPage() {
   const { companies, companiesLoading, selectCompany } = useAdminCompany();
   const [name, setName] = useState("");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<CompanySort>("newest");
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const visibleCompanies = useMemo(
+    () => filterAndSortCompanies(companies, search, sort),
+    [companies, search, sort],
+  );
 
   const create = useMutation({
     mutationFn: async (companyName: string) => {
@@ -67,16 +76,32 @@ function CompaniesPage() {
         <Button type="submit" disabled={create.isPending}><Plus className="size-4" />{create.isPending ? "Creating…" : "Create company"}</Button>
         {error && <p className="w-full text-sm text-destructive">{error}</p>}
       </form>
+      <div className="flex flex-wrap items-center gap-5">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search companies…"
+          aria-label="Search companies"
+          className="w-64"
+        />
+        <div className="flex items-center gap-3">
+          <Label className="shrink-0">Sort</Label>
+          <RadioGroup className="flex gap-4" value={sort} onValueChange={(value) => setSort(value as CompanySort)}>
+            <div className="flex items-center gap-2"><RadioGroupItem value="newest" id="sort-newest" /><Label htmlFor="sort-newest">Date created</Label></div>
+            <div className="flex items-center gap-2"><RadioGroupItem value="alphabetical" id="sort-alphabetical" /><Label htmlFor="sort-alphabetical">Alphabetical</Label></div>
+          </RadioGroup>
+        </div>
+      </div>
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Users</TableHead><TableHead>Jobs</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
           <TableBody>
             {companiesLoading ? (
               <TableRow><TableCell colSpan={4} className="text-muted-foreground">Loading…</TableCell></TableRow>
-            ) : companies.length === 0 ? (
-              <TableRow><TableCell colSpan={4} className="py-10 text-center text-muted-foreground">No companies yet. Create your first one above.</TableCell></TableRow>
+            ) : visibleCompanies.length === 0 ? (
+              <TableRow><TableCell colSpan={4} className="py-10 text-center text-muted-foreground">{companies.length === 0 ? "No companies yet. Create your first one above." : "No matching companies."}</TableCell></TableRow>
             ) : (
-              companies.map((company) => (
+              visibleCompanies.map((company) => (
                 <TableRow key={company.id}>
                   <TableCell>
                     <Button variant="link" className="h-auto p-0 font-medium" onClick={() => { selectCompany(company.id); navigate({ to: "/board", search: { job: "", q: "" } }); }}>

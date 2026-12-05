@@ -59,3 +59,19 @@ export function filterUsers<T extends FilterableUser>(
     return true;
   });
 }
+
+export type CompanySort = "newest" | "alphabetical";
+
+export function filterAndSortCompanies<T extends { name: string; created_at: string }>(
+  companies: T[],
+  search: string,
+  sort: CompanySort,
+): T[] {
+  const term = search.trim().toLowerCase();
+  const filtered = term ? companies.filter((company) => company.name.toLowerCase().includes(term)) : [...companies];
+  return filtered.sort((a, b) =>
+    sort === "alphabetical"
+      ? a.name.localeCompare(b.name)
+      : new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+}

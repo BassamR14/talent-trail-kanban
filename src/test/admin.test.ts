@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
-import { companyIdForRole, createUserSchema, filterUsers, updateUserSchema } from "@/lib/admin";
+import { companyIdForRole, createUserSchema, filterAndSortCompanies, filterUsers, updateUserSchema } from "@/lib/admin";
 import { applicationsQuery, jobsQuery } from "@/lib/ats";
 
 const validUser = { email: "jane@example.com", full_name: "Jane Doe", password: "temporary-pass", company_id: "company-1" };
@@ -106,5 +106,25 @@ describe("filterUsers", () => {
   it("combines search, role, and company filters", () => {
     expect(filterUsers(users, "bob", "customer", "c1").map((u) => u.id)).toEqual(["2"]);
     expect(filterUsers(users, "bob", "admin", "c1")).toEqual([]);
+  });
+});
+
+describe("filterAndSortCompanies", () => {
+  const companies = [
+    { id: "1", name: "Zeta Corp", created_at: "2026-01-01T00:00:00Z" },
+    { id: "2", name: "Acme Inc", created_at: "2026-01-03T00:00:00Z" },
+    { id: "3", name: "Beta LLC", created_at: "2026-01-02T00:00:00Z" },
+  ];
+
+  it("sorts newest first by default", () => {
+    expect(filterAndSortCompanies(companies, "", "newest").map((c) => c.id)).toEqual(["2", "3", "1"]);
+  });
+
+  it("sorts alphabetically by name", () => {
+    expect(filterAndSortCompanies(companies, "", "alphabetical").map((c) => c.name)).toEqual(["Acme Inc", "Beta LLC", "Zeta Corp"]);
+  });
+
+  it("filters by company name case-insensitively", () => {
+    expect(filterAndSortCompanies(companies, "beta", "newest").map((c) => c.id)).toEqual(["3"]);
   });
 });
