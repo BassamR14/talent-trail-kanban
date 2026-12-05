@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,11 +28,36 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Project rules
+
 - Tenant isolation is enforced by RLS via `public.is_admin()` and `public.current_company_id()`; browser code queries Supabase directly with the anon client. Why: one source of truth for access, no duplicated checks.
 - Customers omit jobs/candidates `company_id` so it defaults to `current_company_id()`; admins pass the selected company explicitly. Why: customers cannot pick another tenant, and admins have no tenant of their own.
 - Profiles have no self-update policy; role/company changes are admin-only. Why: prevents privilege escalation.
 - Signed-in pages use `ssr: false` and the `AuthProvider` in `src/lib/auth.tsx`. Why: session lives in the browser.
 - Shared queries and pure helpers live in `src/lib/ats.ts`, not route files. Why: route files may only export Route.
+
+## Project rules (maintained by me, not Lovable)
+
+### About the project
+
+Multi-tenant applicant tracking system (ATS). Roles:
+
+- admin: platform staff, no company_id, manages all companies; can "view as" a company via the header switcher and use the same Jobs/Pipeline pages.
+- customer: belongs to one company, only sees its own company's data.
+- Public visitors: only the public apply page (not built yet).
+
+Tables: companies, profiles (role, company_id), jobs (slug for public link), candidates, applications (stage: applied, screening, interview, offer, hired, rejected).
+
+### Rules
+
+- Never put secret keys (service_role, AI API keys) in frontend code, .env or the repo.
+- Never add or edit files in supabase/migrations/. If a task needs a database change, stop and describe the exact change needed so I can ask Lovable to make it.
+- Admins have no company_id: when an admin creates jobs/candidates, pass the selected company_id explicitly.
+- Creating users uses the service role in a server function; this only works on Lovable hosting, not on localhost. That is expected.
+- Every mutation must invalidate all cached data that depends on it, using queryKeys / invalidateRelatedQueries in src/lib/ats.ts.
+- Keep changes small and focused. Don't refactor unrelated code.
+- Use npm with legacy-peer-deps (see .npmrc).
+- Before finishing a task, run the linter, tests and `npm run build`, and report the results.
