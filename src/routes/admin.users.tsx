@@ -88,23 +88,23 @@ function UsersPage() {
       </div>
       <form onSubmit={submit} className="space-y-4 rounded-lg border bg-card p-4">
         <div className="grid gap-3 md:grid-cols-3">
-          <div className="space-y-1.5"><Label htmlFor="user-email">Email</Label><Input id="user-email" type="email" value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="user-name">Full name</Label><Input id="user-name" value={values.full_name} onChange={(e) => setValues({ ...values, full_name: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="user-password">Temporary password</Label><Input id="user-password" type="password" autoComplete="new-password" value={values.password} onChange={(e) => setValues({ ...values, password: e.target.value })} /></div>
+          <div className="flex items-center gap-2"><Label htmlFor="user-email" className="shrink-0">Email</Label><Input id="user-email" type="email" className="min-w-0 flex-1" value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} /></div>
+          <div className="flex items-center gap-2"><Label htmlFor="user-name" className="shrink-0">Full name</Label><Input id="user-name" className="min-w-0 flex-1" value={values.full_name} onChange={(e) => setValues({ ...values, full_name: e.target.value })} /></div>
+          <div className="flex items-center gap-2"><Label htmlFor="user-password" className="shrink-0">Temporary password</Label><Input id="user-password" type="password" autoComplete="new-password" className="min-w-0 flex-1" value={values.password} onChange={(e) => setValues({ ...values, password: e.target.value })} /></div>
         </div>
-        <div className="flex flex-wrap items-end gap-5">
-          <div className="space-y-2">
-            <Label>Role</Label>
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="flex items-center gap-3">
+            <Label className="shrink-0">Role</Label>
             <RadioGroup className="flex gap-4" value={values.role} onValueChange={(role) => setValues({ ...values, role: role as CreateUserValues["role"], company_id: role === "admin" ? "" : values.company_id })}>
               <div className="flex items-center gap-2"><RadioGroupItem value="customer" id="role-customer" /><Label htmlFor="role-customer">Customer</Label></div>
               <div className="flex items-center gap-2"><RadioGroupItem value="admin" id="role-admin" /><Label htmlFor="role-admin">Admin</Label></div>
             </RadioGroup>
           </div>
           {values.role === "customer" && (
-            <div className="min-w-56 space-y-1.5">
-              <Label>Company</Label>
+            <div className="flex items-center gap-2">
+              <Label className="shrink-0">Company</Label>
               <Select value={values.company_id} onValueChange={(company_id) => setValues({ ...values, company_id })} required>
-                <SelectTrigger aria-label="Company"><SelectValue placeholder="Choose a company" /></SelectTrigger>
+                <SelectTrigger aria-label="Company" className="min-w-48"><SelectValue placeholder="Choose a company" /></SelectTrigger>
                 <SelectContent>{companies.map((company) => <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
