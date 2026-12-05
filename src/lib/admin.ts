@@ -33,3 +33,29 @@ export type UpdateUserValues = z.infer<typeof updateUserSchema>;
 export function companyIdForRole(role: "admin" | "customer", selectedCompanyId: string | null) {
   return role === "admin" ? selectedCompanyId ?? undefined : undefined;
 }
+
+export type FilterableUser = {
+  full_name: string | null;
+  email: string | null;
+  role: "admin" | "customer";
+  company_id: string | null;
+};
+
+export function filterUsers<T extends FilterableUser>(
+  users: T[],
+  search: string,
+  roleFilter: "all" | "admin" | "customer",
+  companyFilter: string,
+): T[] {
+  const term = search.trim().toLowerCase();
+  return users.filter((user) => {
+    if (term) {
+      const name = (user.full_name ?? "").toLowerCase();
+      const email = (user.email ?? "").toLowerCase();
+      if (!name.includes(term) && !email.includes(term)) return false;
+    }
+    if (roleFilter !== "all" && user.role !== roleFilter) return false;
+    if (companyFilter !== "all" && user.company_id !== companyFilter) return false;
+    return true;
+  });
+}

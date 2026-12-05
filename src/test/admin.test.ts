@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
-import { companyIdForRole, createUserSchema, updateUserSchema } from "@/lib/admin";
+import { companyIdForRole, createUserSchema, filterUsers, updateUserSchema } from "@/lib/admin";
 import { applicationsQuery, jobsQuery } from "@/lib/ats";
 
 const validUser = { email: "jane@example.com", full_name: "Jane Doe", password: "temporary-pass", company_id: "company-1" };
@@ -79,5 +79,32 @@ describe("update user rules", () => {
 
   it("requires a company when updating to customer", () => {
     expect(updateUserSchema.safeParse({ id: userId, full_name: "Jane Doe", role: "customer", company_id: "" }).success).toBe(false);
+  });
+});
+
+describe("filterUsers", () => {
+  const users = [
+    { id: "1", full_name: "Alice Admin", email: "alice@hirebase.io", role: "admin" as const, company_id: null },
+    { id: "2", full_name: "Bob Builder", email: "bob@acme.com", role: "customer" as const, company_id: "c1" },
+    { id: "3", full_name: "Carol Client", email: "carol@globex.com", role: "customer" as const, company_id: "c2" },
+  ];
+
+  it("matches name or email case-insensitively", () => {
+    expect(filterUsers(users, "alice", "all", "all").map((u) => u.id)).toEqual(["1"]);
+    expect(filterUsers(users, "ACME.COM", "all", "all").map((u) => u.id)).toEqual(["2"]);
+  });
+
+  it("filters by role", () => {
+    expect(filterUsers(users, "", "admin", "all").map((u) => u.id)).toEqual(["1"]);
+    expect(filterUsers(users, "", "customer", "all").map((u) => u.id)).toEqual(["2", "3"]);
+  });
+
+  it("filters by company", () => {
+    expect(filterUsers(users, "", "all", "c2").map((u) => u.id)).toEqual(["3"]);
+  });
+
+  it("combines search, role, and company filters", () => {
+    expect(filterUsers(users, "bob", "customer", "c1").map((u) => u.id)).toEqual(["2"]);
+    expect(filterUsers(users, "bob", "admin", "c1")).toEqual([]);
   });
 });

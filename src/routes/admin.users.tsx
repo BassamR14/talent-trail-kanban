@@ -1,14 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { createUserSchema, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
+import { createUserSchema, filterUsers, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
 import { useAdminCompany } from "@/lib/admin-company";
 import { useAuth } from "@/lib/auth";
 import { createUser } from "@/lib/users.functions";
 import { cn } from "@/lib/utils";
+import { UsersFilterBar, type RoleFilter } from "@/components/ats/UsersFilterBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,9 @@ function UsersPage() {
   const [values, setValues] = useState<CreateUserValues>(empty);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [companyFilter, setCompanyFilter] = useState("all");
   const formRef = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
   const isEditingSelf = Boolean(editingId && profile?.id === editingId);
@@ -65,6 +69,10 @@ function UsersPage() {
       return data as unknown as UserRow[];
     },
   });
+  const visibleUsers = useMemo(
+    () => filterUsers(usersQuery.data ?? [], search, roleFilter, companyFilter),
+    [usersQuery.data, search, roleFilter, companyFilter],
+  );
 
   const save = useMutation({
     mutationFn: async (payload: SavePayload) => {
@@ -209,16 +217,25 @@ function UsersPage() {
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
       </form>
+      <UsersFilterBar
+        search={search}
+        onSearchChange={setSearch}
+        roleFilter={roleFilter}
+        onRoleFilterChange={setRoleFilter}
+        companyFilter={companyFilter}
+        onCompanyFilterChange={setCompanyFilter}
+        companies={companies}
+      />
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow></TableHeader>
           <TableBody>
             {usersQuery.isLoading ? (
               <TableRow><TableCell colSpan={5} className="text-muted-foreground">Loading…</TableCell></TableRow>
-            ) : (usersQuery.data ?? []).length === 0 ? (
-              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No users yet.</TableCell></TableRow>
+            ) : visibleUsers.length === 0 ? (
+              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{(usersQuery.data?.length ?? 0) === 0 ? "No users yet." : "No matching users."}</TableCell></TableRow>
             ) : (
-              (usersQuery.data ?? []).map((user) => (
+              visibleUsers.map((user) => (
                 <TableRow key={user.id} className={cn(editingId === user.id && "bg-muted/50")}>
                   <TableCell className="font-medium">{user.full_name || "—"}</TableCell>
                   <TableCell>{user.email}</TableCell>
