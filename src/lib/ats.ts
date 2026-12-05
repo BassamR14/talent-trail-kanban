@@ -99,6 +99,7 @@ export type ApplicationRow = {
   stage: Stage;
   job_id: string;
   created_at: string;
+  cv_path: string | null;
   candidate: { id: string; name: string; email: string; linkedin_url: string | null; github_url: string | null; notes: string | null };
   job: { id: string; title: string };
 };
@@ -109,7 +110,7 @@ export function applicationsQuery(companyId?: string) {
     queryFn: async () => {
       let query = supabase
         .from("applications")
-        .select("id,stage,job_id,created_at,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)");
+        .select("id,stage,job_id,created_at,cv_path,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)");
       if (companyId) query = query.eq("job.company_id", companyId);
       const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
@@ -121,4 +122,15 @@ export function applicationsQuery(companyId?: string) {
 export function filterApplications(apps: ApplicationRow[], jobId: string, q: string) {
   const term = q.trim().toLowerCase();
   return apps.filter((a) => (!jobId || a.job_id === jobId) && (!term || a.candidate.name.toLowerCase().includes(term)));
+}
+
+export function publicApplyUrl(slug: string, origin: string) {
+  return `${origin}/apply/${encodeURIComponent(slug)}`;
+}
+
+/** Short-lived signed URL; storage policies limit customers to their own company's folder. */
+export async function getCvUrl(path: string) {
+  const { data, error } = await supabase.storage.from("cvs").createSignedUrl(path, 60);
+  if (error) throw error;
+  return data.signedUrl;
 }

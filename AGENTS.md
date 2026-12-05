@@ -37,6 +37,7 @@ use the editor.
 - Customers omit jobs/candidates `company_id` so it defaults to `current_company_id()`; admins pass the selected company explicitly. Why: customers cannot pick another tenant, and admins have no tenant of their own.
 - Profiles have no self-update policy; role/company changes are admin-only. Why: prevents privilege escalation.
 - Signed-in pages use `ssr: false` and the `AuthProvider` in `src/lib/auth.tsx`. Why: session lives in the browser.
+- Public apply page uses server functions in `src/lib/apply.functions.ts` with the service role; anon has no table or storage access. CVs are written only by the server and read via signed URLs gated by storage policies. Why: visitors stay off RLS-protected tables.
 - Shared queries and pure helpers live in `src/lib/ats.ts`, not route files. Why: route files may only export Route.
 
 ## Project rules (maintained by me, not Lovable)

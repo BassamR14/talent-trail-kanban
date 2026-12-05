@@ -18,6 +18,7 @@ import { Route as AppJobsRouteImport } from './routes/_app/jobs'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCompaniesRouteImport } from './routes/admin.companies'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
+import { Route as ApplySlugRouteImport } from './routes/apply.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,6 +64,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApplySlugRoute = ApplySlugRouteImport.update({
+  id: '/apply/$slug',
+  path: '/apply/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/jobs': typeof AppJobsRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
+  '/apply/$slug': typeof ApplySlugRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/jobs': typeof AppJobsRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
+  '/apply/$slug': typeof ApplySlugRoute
   '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/_app/jobs': typeof AppJobsRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
+  '/apply/$slug': typeof ApplySlugRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/admin/companies'
     | '/admin/users'
+    | '/apply/$slug'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/admin/companies'
     | '/admin/users'
+    | '/apply/$slug'
     | '/admin'
   id:
     | '__root__'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/_app/jobs'
     | '/admin/companies'
     | '/admin/users'
+    | '/apply/$slug'
     | '/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -133,6 +145,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
   LoginRoute: typeof LoginRoute
+  ApplySlugRoute: typeof ApplySlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -200,6 +213,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/apply/$slug': {
+      id: '/apply/$slug'
+      path: '/apply/$slug'
+      fullPath: '/apply/$slug'
+      preLoaderRoute: typeof ApplySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -234,6 +254,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
   LoginRoute: LoginRoute,
+  ApplySlugRoute: ApplySlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

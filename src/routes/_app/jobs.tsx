@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pencil, Plus, UserPlus } from "lucide-react";
-import { jobsQuery, type Job } from "@/lib/ats";
+import { Copy, ExternalLink, Pencil, Plus, UserPlus } from "lucide-react";
+import { jobsQuery, publicApplyUrl, type Job } from "@/lib/ats";
 import { useAuth } from "@/lib/auth";
 import { useAdminCompany } from "@/lib/admin-company";
 import { companyIdForRole } from "@/lib/admin";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AddCandidateDialog } from "@/components/ats/AddCandidateDialog";
 import { JobFormDialog } from "@/components/ats/JobFormDialog";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/jobs")({
   head: () => ({ meta: [
@@ -60,7 +61,14 @@ function JobsPage() {
                   </TableCell>
                   <TableCell className="text-sm"><div>{j.contact_name || "—"}</div><div className="text-muted-foreground">{j.contact_email}</div></TableCell>
                   <TableCell><Badge variant={j.status === "open" ? "default" : "secondary"}>{j.status === "open" ? "Open" : "Closed"}</Badge></TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">/apply/{j.slug}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1">
+                      <a href={`/apply/${j.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">/apply/{j.slug}<ExternalLink className="size-3" /></a>
+                      <Button variant="ghost" size="icon" className="size-7" aria-label="Copy link" onClick={() => {
+                        navigator.clipboard.writeText(publicApplyUrl(j.slug, window.location.origin)).then(() => toast.success("Link copied"), () => toast.error("Could not copy the link"));
+                      }}><Copy className="size-3.5" /></Button>
+                    </div>
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <div className="inline-flex items-center justify-end gap-1">
                       <Button variant="ghost" size="sm" onClick={() => setAddCandidateJobId(j.id)}><UserPlus className="size-3.5" /> Add candidate</Button>

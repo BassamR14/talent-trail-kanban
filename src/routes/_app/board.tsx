@@ -4,10 +4,10 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, Github, Linkedin, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Github, Linkedin, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { applicationsQuery, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
+import { applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -183,6 +183,17 @@ function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boo
   );
 }
 
+async function openCv(path: string) {
+  const win = window.open("", "_blank");
+  try {
+    const url = await getCvUrl(path);
+    if (win) win.location.href = url; else window.location.href = url;
+  } catch {
+    win?.close();
+    toast.error("Could not open the CV.");
+  }
+}
+
 function CardDetails({ app }: { app: ApplicationRow }) {
   return (
     <>
@@ -192,6 +203,7 @@ function CardDetails({ app }: { app: ApplicationRow }) {
           <p className="truncate text-xs text-muted-foreground">{app.candidate.email}</p>
         </div>
         <div className="flex shrink-0 gap-1 text-muted-foreground">
+          {app.cv_path && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => openCv(app.cv_path!)} aria-label="Download CV" title="Download CV" className="hover:text-foreground"><FileText className="size-3.5" /></button>}
           {app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} aria-label="LinkedIn" className="hover:text-foreground"><Linkedin className="size-3.5" /></a>}
           {app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} aria-label="GitHub" className="hover:text-foreground"><Github className="size-3.5" /></a>}
         </div>

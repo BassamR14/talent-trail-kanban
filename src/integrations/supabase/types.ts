@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           candidate_id: string
           created_at: string
+          cv_path: string | null
           id: string
           job_id: string
           stage: Database["public"]["Enums"]["application_stage"]
@@ -27,6 +28,7 @@ export type Database = {
         Insert: {
           candidate_id: string
           created_at?: string
+          cv_path?: string | null
           id?: string
           job_id: string
           stage?: Database["public"]["Enums"]["application_stage"]
@@ -35,6 +37,7 @@ export type Database = {
         Update: {
           candidate_id?: string
           created_at?: string
+          cv_path?: string | null
           id?: string
           job_id?: string
           stage?: Database["public"]["Enums"]["application_stage"]
