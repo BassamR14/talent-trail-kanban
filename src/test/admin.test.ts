@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
-import { companyIdForRole, createUserSchema } from "@/lib/admin";
+import { companyIdForRole, createUserSchema, updateUserSchema } from "@/lib/admin";
 import { applicationsQuery, jobsQuery } from "@/lib/ats";
 
 const validUser = { email: "jane@example.com", full_name: "Jane Doe", password: "temporary-pass", company_id: "company-1" };
@@ -63,5 +63,21 @@ describe("create user rules", () => {
   it("rejects an explicitly empty customer company", () => {
     const parsed = createUserSchema.safeParse({ ...validUser, role: "customer", company_id: "" });
     expect(parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join("."))).toContain("company_id");
+  });
+});
+
+describe("update user rules", () => {
+  const userId = "00000000-0000-4000-8000-000000000001";
+
+  it("allows updating a customer with a company", () => {
+    expect(updateUserSchema.safeParse({ id: userId, full_name: "Jane Doe", role: "customer", company_id: "company-1" }).success).toBe(true);
+  });
+
+  it("allows updating an admin without a company", () => {
+    expect(updateUserSchema.safeParse({ id: userId, full_name: "Jane Doe", role: "admin", company_id: "" }).success).toBe(true);
+  });
+
+  it("requires a company when updating to customer", () => {
+    expect(updateUserSchema.safeParse({ id: userId, full_name: "Jane Doe", role: "customer", company_id: "" }).success).toBe(false);
   });
 });
