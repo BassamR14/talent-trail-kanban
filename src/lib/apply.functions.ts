@@ -164,7 +164,7 @@ export const uploadApplicationCv = createServerFn({ method: "POST" })
     });
     if (uploadError) throw new Error("Could not upload the CV");
 
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await context.supabase
       .from("applications")
       .update({ cv_path: path })
       .eq("id", application.id);

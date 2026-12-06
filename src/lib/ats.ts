@@ -6,12 +6,14 @@ export const queryKeys = {
   jobs: (companyId?: string) => (companyId === undefined ? (["jobs"] as const) : (["jobs", companyId] as const)),
   applications: (companyId?: string) =>
     companyId === undefined ? (["applications"] as const) : (["applications", companyId] as const),
+  applicationEvents: (applicationId?: string) =>
+    applicationId === undefined ? (["application-events"] as const) : (["application-events", applicationId] as const),
   adminUsers: ["admin-users"] as const,
 };
 
 const INVALIDATION_DEPS = {
   jobs: [queryKeys.jobs(), queryKeys.companies, queryKeys.applications()],
-  applications: [queryKeys.applications(), queryKeys.jobs(), queryKeys.companies],
+  applications: [queryKeys.applications(), queryKeys.applicationEvents(), queryKeys.jobs(), queryKeys.companies],
   users: [queryKeys.adminUsers, queryKeys.companies],
   companies: [queryKeys.companies],
 } as const;
@@ -100,6 +102,8 @@ export type ApplicationRow = {
   job_id: string;
   created_at: string;
   cv_path: string | null;
+  rejection_reason: string | null;
+  stage_changed_at: string;
   candidate: { id: string; name: string; email: string; linkedin_url: string | null; github_url: string | null; notes: string | null };
   job: { id: string; title: string };
 };
@@ -110,11 +114,39 @@ export function applicationsQuery(companyId?: string) {
     queryFn: async () => {
       let query = supabase
         .from("applications")
-        .select("id,stage,job_id,created_at,cv_path,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)");
+        .select("id,stage,job_id,created_at,cv_path,rejection_reason,stage_changed_at,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)");
       if (companyId) query = query.eq("job.company_id", companyId);
       const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as ApplicationRow[];
+    },
+  };
+}
+
+export type ApplicationEventRow = {
+  id: string;
+  application_id: string;
+  event_type: string;
+  from_stage: Stage | null;
+  to_stage: Stage | null;
+  actor_id: string | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  detail: string | null;
+  created_at: string;
+};
+
+export function applicationEventsQuery(applicationId: string) {
+  return {
+    queryKey: queryKeys.applicationEvents(applicationId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("application_events")
+        .select("id,application_id,event_type,from_stage,to_stage,actor_id,actor_name,actor_role,detail,created_at")
+        .eq("application_id", applicationId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as ApplicationEventRow[];
     },
   };
 }

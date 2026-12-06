@@ -8,7 +8,7 @@ import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, use
 import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
+import { applicationEventsQuery, applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationEventRow, type ApplicationRow, type Stage } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,6 +22,7 @@ import { cvError } from "@/lib/apply";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const searchSchema = z.object({
   job: fallback(z.string(), "").default(""),
@@ -58,6 +59,9 @@ function BoardPage() {
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [pendingRejection, setPendingRejection] = useState<{ id: string } | null>(null);
+  const [rejectionPreset, setRejectionPreset] = useState("Not enough experience");
+  const [rejectionText, setRejectionText] = useState("");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
@@ -78,14 +82,14 @@ function BoardPage() {
   }, [visible]);
 
   const move = useMutation({
-    mutationFn: async ({ id, stage }: { id: string; stage: Stage }) => {
-      const { error } = await supabase.from("applications").update({ stage }).eq("id", id);
+    mutationFn: async ({ id, stage, rejectionReason }: { id: string; stage: Stage; rejectionReason?: string | null }) => {
+      const { error } = await supabase.from("applications").update({ stage, rejection_reason: rejectionReason ?? null }).eq("id", id);
       if (error) throw error;
     },
-    onMutate: async ({ id, stage }) => {
+    onMutate: async ({ id, stage, rejectionReason }) => {
       await qc.cancelQueries({ queryKey: applicationOptions.queryKey });
       const prev = qc.getQueryData<ApplicationRow[]>(applicationOptions.queryKey);
-      qc.setQueryData<ApplicationRow[]>(applicationOptions.queryKey, (old) => old?.map((a) => (a.id === id ? { ...a, stage } : a)));
+      qc.setQueryData<ApplicationRow[]>(applicationOptions.queryKey, (old) => old?.map((a) => (a.id === id ? { ...a, stage, rejection_reason: rejectionReason ?? null, stage_changed_at: new Date().toISOString() } : a)));
       return { prev };
     },
     onError: (_e, _v, ctx) => {
@@ -95,6 +99,25 @@ function BoardPage() {
     onSettled: () => invalidateRelatedQueries(qc, "applications"),
   });
 
+  function requestStageMove(id: string, stage: Stage) {
+    const app = apps.find((candidate) => candidate.id === id);
+    if (!app || app.stage === stage) return;
+    if (stage === "rejected") {
+      setPendingRejection({ id });
+      setRejectionPreset("Not enough experience");
+      setRejectionText("");
+      return;
+    }
+    move.mutate({ id, stage, rejectionReason: null });
+  }
+
+  function confirmRejection() {
+    if (!pendingRejection) return;
+    const reason = rejectionPreset === "Other" ? rejectionText.trim() || "Other" : rejectionText.trim() ? `${rejectionPreset}: ${rejectionText.trim()}` : rejectionPreset;
+    move.mutate({ id: pendingRejection.id, stage: "rejected", rejectionReason: reason });
+    setPendingRejection(null);
+  }
+
   function onDragStart(e: DragStartEvent) {
     setActiveId(String(e.active.id));
   }
@@ -103,7 +126,7 @@ function BoardPage() {
     setActiveId(null);
     const stage = e.over?.id as Stage | undefined;
     const app = apps.find((a) => a.id === e.active.id);
-    if (stage && app && app.stage !== stage) move.mutate({ id: app.id, stage });
+    if (stage && app && app.stage !== stage) requestStageMove(app.id, stage);
   }
 
   return (
@@ -147,7 +170,8 @@ function BoardPage() {
       )}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || ""} companyId={companyId} />
-      <CandidatePanel app={selectedApp} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={(id, stage) => move.mutate({ id, stage })} />
+      <CandidatePanel app={selectedApp} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={requestStageMove} />
+      <Dialog open={!!pendingRejection} onOpenChange={(open) => { if (!open) setPendingRejection(null); }}><DialogContent><DialogHeader><DialogTitle>Reason for rejection</DialogTitle></DialogHeader><div className="space-y-3"><Select value={rejectionPreset} onValueChange={setRejectionPreset}><SelectTrigger aria-label="Rejection reason"><SelectValue /></SelectTrigger><SelectContent>{["Not enough experience", "Not a culture fit", "Candidate withdrew", "Position filled", "Other"].map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select><Textarea value={rejectionText} onChange={(e) => setRejectionText(e.target.value)} placeholder="Optional details" rows={3} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setPendingRejection(null)}>Cancel</Button><Button type="button" onClick={confirmRejection} disabled={move.isPending}>Move to Rejected</Button></DialogFooter></DialogContent></Dialog>
     </div>
   );
 }
@@ -195,8 +219,13 @@ function Card({ app, onOpen }: { app: ApplicationRow; onOpen: (id: string) => vo
       className={cn("cursor-pointer rounded-md border bg-card p-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isDragging && "opacity-40")}
     >
       <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{app.candidate.name}</p><p className="truncate text-xs text-primary">{app.job.title}</p></div><div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">{app.cv_path && <Paperclip aria-label="CV attached" className="size-3.5" />}{app.candidate.linkedin_url && <Linkedin aria-label="LinkedIn profile" className="size-3.5" />}{app.candidate.github_url && <Github aria-label="GitHub profile" className="size-3.5" />}</div></div>
+      {app.stage !== "hired" && app.stage !== "rejected" && <span className={cn("mt-1 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-medium", daysInStage(app.stage_changed_at) >= 30 ? "bg-destructive/10 text-destructive" : daysInStage(app.stage_changed_at) >= 14 ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "bg-muted text-muted-foreground")}>{daysInStage(app.stage_changed_at)}d</span>}
     </article>
   );
+}
+
+function daysInStage(changedAt: string) {
+  return Math.max(0, Math.floor((Date.now() - new Date(changedAt).getTime()) / 86_400_000));
 }
 
 function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boolean }) {
@@ -212,6 +241,8 @@ function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow
   const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
   const uploadCv = useServerFn(uploadApplicationCv);
+  const eventOptions = applicationEventsQuery(app?.id ?? "");
+  const { data: events = [], isLoading: eventsLoading, isError: eventsError } = useQuery({ ...eventOptions, enabled: !!app });
   const upload = useMutation({
     mutationFn: async (file: File) => {
       const fileError = cvError(file);
@@ -239,6 +270,28 @@ function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow
     {editing && <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ name: String(f.get("name")), email: String(f.get("email")), linkedin_url: String(f.get("linkedin_url")), github_url: String(f.get("github_url")), notes: String(f.get("notes")) }); }}><Label>Name<Input name="name" defaultValue={app.candidate.name} required /></Label><Label>Email<Input name="email" type="email" defaultValue={app.candidate.email} required /></Label><Label>LinkedIn URL<Input name="linkedin_url" defaultValue={app.candidate.linkedin_url ?? ""} /></Label><Label>GitHub URL<Input name="github_url" defaultValue={app.candidate.github_url ?? ""} /></Label><Label>Notes<Textarea name="notes" defaultValue={app.candidate.notes ?? ""} rows={3} /></Label><Button className="mt-2" disabled={save.isPending}>Save changes</Button></form>}
     <section className="space-y-2"><h3 className="text-sm font-semibold">Application</h3><p className="text-sm">{app.job.title}</p><p className="text-xs text-muted-foreground">Applied {new Date(app.created_at).toLocaleDateString()}</p><Select value={app.stage} onValueChange={(v) => move(app.id, v as Stage)}><SelectTrigger aria-label="Move candidate to stage"><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select></section>
     <section className="space-y-2"><h3 className="text-sm font-semibold">CV</h3><div className="flex items-center gap-2">{app.cv_path && <Button variant="outline" size="sm" onClick={async () => { try { window.open(await getCvUrl(app.cv_path!), "_blank", "noopener,noreferrer"); } catch { toast.error("Could not open the CV."); } }}>Download CV</Button>}<input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} /><Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{upload.isPending ? "Uploading…" : app.cv_path ? "Replace CV" : "Upload CV"}</Button></div></section>
-    <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3><p className="text-sm text-muted-foreground">Activity timeline coming later.</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
+    {app.stage === "rejected" && app.rejection_reason && <section className="border-t pt-4"><h3 className="text-sm font-semibold">Rejection reason</h3><p className="text-sm text-muted-foreground">{app.rejection_reason}</p></section>}
+    <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3>{eventsLoading ? <p className="text-sm text-muted-foreground">Loading activity…</p> : eventsError ? <p className="text-sm text-muted-foreground">Could not load activity.</p> : events.length ? <ol className="space-y-3">{events.map((event) => <li key={event.id} className="border-l-2 pl-3"><p className="text-sm">{eventDescription(event)}</p><p className="text-xs text-muted-foreground">{eventActor(event)} · <time title={new Date(event.created_at).toLocaleString()}>{relativeTime(event.created_at)}</time></p>{(event.to_stage === "rejected" || event.event_type.toLowerCase().includes("reject")) && event.detail && <p className="mt-1 text-xs text-muted-foreground">Reason: {event.detail}</p>}</li>)}</ol> : <p className="text-sm text-muted-foreground">No activity yet.</p>}</section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
   </div>}</SheetContent></Sheet>;
+}
+
+function eventDescription(event: ApplicationEventRow) {
+  if (event.from_stage && event.to_stage) return `Moved from ${STAGE_LABELS[event.from_stage]} to ${STAGE_LABELS[event.to_stage]}`;
+  const type = event.event_type.toLowerCase();
+  if (type.includes("cv")) return "CV uploaded";
+  if (type.includes("appl")) return "Applied";
+  return event.event_type.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function eventActor(event: ApplicationEventRow) {
+  if (!event.actor_id) return "Applicant";
+  const name = event.actor_name?.trim() || "Team member";
+  return event.actor_role === "admin" ? `${name} (admin)` : name;
+}
+
+function relativeTime(value: string) {
+  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(seconds);
+  const [amount, unit] = abs < 60 ? [seconds, "second"] : abs < 3600 ? [Math.round(seconds / 60), "minute"] : abs < 86400 ? [Math.round(seconds / 3600), "hour"] : abs < 2_592_000 ? [Math.round(seconds / 86400), "day"] : abs < 31_536_000 ? [Math.round(seconds / 2_592_000), "month"] : [Math.round(seconds / 31_536_000), "year"];
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount, unit as Intl.RelativeTimeFormatUnit);
 }

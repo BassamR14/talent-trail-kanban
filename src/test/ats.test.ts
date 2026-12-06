@@ -34,6 +34,7 @@ describe("invalidateRelatedQueries", () => {
     await invalidateRelatedQueries({ invalidateQueries }, "applications");
     expect(invalidateQueries.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
       queryKeys.applications(),
+      queryKeys.applicationEvents(),
       queryKeys.jobs(),
       queryKeys.companies,
     ]);
