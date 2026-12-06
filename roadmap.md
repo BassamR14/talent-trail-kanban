@@ -10,5 +10,5 @@
 # Application activity and rejection reasons
 
 - [x] Prepare the database-only SQL for review.
-- [ ] Apply the activity timeline and rejection-reason migration after approval.
-- [ ] Verify the new columns, triggers, event backfill, indexes, grants, and read-only access rules.
+- [x] Apply the activity timeline and rejection-reason migration after approval.
+- [x] Verify the new columns, triggers, event backfill, indexes, grants, and read-only access rules.
