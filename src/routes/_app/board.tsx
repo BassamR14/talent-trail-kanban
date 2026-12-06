@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, FileText, Github, Linkedin, Plus, Search, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationRow, type Stage } from "@/lib/ats";
@@ -19,10 +19,14 @@ import { useAdminCompany } from "@/lib/admin-company";
 import { companyIdForRole } from "@/lib/admin";
 import { uploadApplicationCv } from "@/lib/apply.functions";
 import { cvError } from "@/lib/apply";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const searchSchema = z.object({
   job: fallback(z.string(), "").default(""),
   q: fallback(z.string(), "").default(""),
+  application: fallback(z.string(), "").default(""),
 });
 
 export const Route = createFileRoute("/_app/board")({
@@ -41,7 +45,7 @@ export const Route = createFileRoute("/_app/board")({
 const ACTIVE: Stage[] = ["applied", "screening", "interview", "offer", "hired"];
 
 function BoardPage() {
-  const { job, q } = Route.useSearch();
+  const { job, q, application } = Route.useSearch();
   const navigate = Route.useNavigate();
   const qc = useQueryClient();
   const { profile } = useAuth();
@@ -53,10 +57,20 @@ function BoardPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
   const activeApp = useMemo(() => (activeId ? apps.find((a) => a.id === activeId) ?? null : null), [apps, activeId]);
+  const selectedApp = apps.find((a) => a.id === application) ?? null;
+  const applicationResolved = !application || !isLoading;
+  const invalidApplication = applicationResolved && !!application && !selectedApp;
+  useEffect(() => {
+    if (invalidApplication) {
+      setNotice("That application is unavailable.");
+      void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true });
+    }
+  }, [invalidApplication, navigate]);
   const byStage = useMemo(() => {
     const m = Object.fromEntries(STAGES.map((s) => [s, [] as ApplicationRow[]])) as Record<Stage, ApplicationRow[]>;
     visible.forEach((a) => m[a.stage].push(a));
@@ -121,9 +135,9 @@ function BoardPage() {
           onDragEnd={onDragEnd}
         >
           <div className="flex gap-3 overflow-x-auto pb-2 lg:overflow-x-visible">
-            {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} />)}
+            {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />)}
             {rejectedOpen ? (
-              <Column stage="rejected" items={byStage.rejected} onCollapse={() => setRejectedOpen(false)} />
+              <Column stage="rejected" items={byStage.rejected} onCollapse={() => setRejectedOpen(false)} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
             ) : (
               <CollapsedRejected count={byStage.rejected.length} onExpand={() => setRejectedOpen(true)} />
             )}
@@ -131,12 +145,14 @@ function BoardPage() {
           <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
       )}
+      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || ""} companyId={companyId} />
+      <CandidatePanel app={selectedApp} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={(id, stage) => move.mutate({ id, stage })} />
     </div>
   );
 }
 
-function Column({ stage, items, onCollapse }: { stage: Stage; items: ApplicationRow[]; onCollapse?: () => void }) {
+function Column({ stage, items, onCollapse, onOpen }: { stage: Stage; items: ApplicationRow[]; onCollapse?: () => void; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
     <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex w-64 shrink-0 flex-col rounded-lg border bg-muted/60 transition-colors lg:w-auto lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
@@ -148,7 +164,7 @@ function Column({ stage, items, onCollapse }: { stage: Stage; items: Application
         )}
       </header>
       <div className="flex min-h-32 flex-1 flex-col gap-2 px-2 pb-2">
-        {items.map((a) => <Card key={a.id} app={a} />)}
+        {items.map((a) => <Card key={a.id} app={a} onOpen={onOpen} />)}
       </div>
     </section>
   );
@@ -164,16 +180,21 @@ function CollapsedRejected({ count, onExpand }: { count: number; onExpand: () =>
   );
 }
 
-function Card({ app }: { app: ApplicationRow }) {
+function Card({ app, onOpen }: { app: ApplicationRow; onOpen: (id: string) => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: app.id });
+  const clickStarted = useRef<{ x: number; y: number } | null>(null);
   return (
     <article
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-xs active:cursor-grabbing", isDragging && "opacity-40")}
+      role="button" tabIndex={0} aria-label={`Open ${app.candidate.name}`}
+      onPointerDown={(e) => { clickStarted.current = { x: e.clientX, y: e.clientY }; listeners?.["onPointerDown"]?.(e); }}
+      onPointerUp={(e) => { const p = clickStarted.current; clickStarted.current = null; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) onOpen(app.id); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(app.id); } }}
+      className={cn("cursor-pointer rounded-md border bg-card p-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isDragging && "opacity-40")}
     >
-      <CardDetails app={app} />
+      <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{app.candidate.name}</p><p className="truncate text-xs text-primary">{app.job.title}</p></div><div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">{app.cv_path && <Paperclip aria-label="CV attached" title="CV attached" className="size-3.5" />}{app.candidate.linkedin_url && <Linkedin aria-label="LinkedIn profile" title="LinkedIn profile" className="size-3.5" />}{app.candidate.github_url && <Github aria-label="GitHub profile" title="GitHub profile" className="size-3.5" />}</div></div>
     </article>
   );
 }
@@ -181,30 +202,21 @@ function Card({ app }: { app: ApplicationRow }) {
 function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boolean }) {
   return (
     <article className={cn("rounded-md border bg-card p-2.5 text-sm shadow-xs", overlay && "cursor-grabbing shadow-lg")}>
-      <CardDetails app={app} />
+      <div><p className="font-medium">{app.candidate.name}</p><p className="text-xs text-primary">{app.job.title}</p></div>
     </article>
   );
 }
 
-async function openCv(path: string) {
-  const win = window.open("", "_blank");
-  try {
-    const url = await getCvUrl(path);
-    if (win) win.location.href = url; else window.location.href = url;
-  } catch {
-    win?.close();
-    toast.error("Could not open the CV.");
-  }
-}
-
-function CardDetails({ app }: { app: ApplicationRow }) {
+function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow | null; open: boolean; onOpenChange: (open: boolean) => void; move: (id: string, stage: Stage) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
   const uploadCv = useServerFn(uploadApplicationCv);
   const upload = useMutation({
     mutationFn: async (file: File) => {
       const fileError = cvError(file);
       if (fileError) throw new Error(fileError);
+      if (!app) throw new Error("No application selected.");
       const formData = new FormData();
       formData.set("application_id", app.id);
       formData.set("cv", file);
@@ -217,23 +229,16 @@ function CardDetails({ app }: { app: ApplicationRow }) {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload the CV."),
   });
 
-  return (
-    <>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{app.candidate.name}</p>
-          <p className="truncate text-xs text-muted-foreground">{app.candidate.email}</p>
-        </div>
-        <div className="flex shrink-0 gap-1 text-muted-foreground">
-          {app.cv_path && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => openCv(app.cv_path!)} aria-label="Download CV" title="Download CV" className="hover:text-foreground"><FileText className="size-3.5" /></button>}
-          {app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} aria-label="LinkedIn" className="hover:text-foreground"><Linkedin className="size-3.5" /></a>}
-          {app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} aria-label="GitHub" className="hover:text-foreground"><Github className="size-3.5" /></a>}
-        </div>
-      </div>
-      <p className="mt-1.5 truncate text-xs text-primary">{app.job.title}</p>
-      {app.candidate.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{app.candidate.notes}</p>}
-      <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); fileInput.current?.click(); }} disabled={upload.isPending} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"><Upload className="size-3" />{upload.isPending ? "Uploading CV…" : app.cv_path ? "Replace CV" : "Upload CV"}</button>
-      <input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="Choose CV PDF" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} />
-    </>
-  );
+  const save = useMutation({ mutationFn: async (fields: { name: string; email: string; linkedin_url: string; github_url: string; notes: string }) => {
+    if (!app) return;
+    const { error } = await supabase.from("candidates").update({ ...fields, linkedin_url: fields.linkedin_url || null, github_url: fields.github_url || null, notes: fields.notes || null }).eq("id", app.candidate.id);
+    if (error) throw error;
+  }, onSuccess: () => { void invalidateRelatedQueries(qc, "applications"); setEditing(false); toast.success("Candidate updated"); }, onError: () => toast.error("Could not update the candidate.") });
+  return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto sm:max-w-lg"><SheetHeader><SheetTitle>{app?.candidate.name ?? "Candidate"}</SheetTitle><SheetDescription>Candidate details and application</SheetDescription></SheetHeader>{app && <div className="space-y-6 p-4">
+    <section className="space-y-2"><h3 className="text-sm font-semibold">Contact</h3><a className="block text-sm text-primary underline" href={`mailto:${app.candidate.email}`}>{app.candidate.email}</a><div className="flex gap-3 text-sm">{app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">LinkedIn</a>}{app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub</a>}</div><Button variant="outline" size="sm" aria-pressed={editing} className={editing ? "bg-accent text-accent-foreground" : ""} onClick={() => setEditing(!editing)}>Edit</Button></section>
+    {editing && <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ name: String(f.get("name")), email: String(f.get("email")), linkedin_url: String(f.get("linkedin_url")), github_url: String(f.get("github_url")), notes: String(f.get("notes")) }); }}><Label>Name<Input name="name" defaultValue={app.candidate.name} required /></Label><Label>Email<Input name="email" type="email" defaultValue={app.candidate.email} required /></Label><Label>LinkedIn URL<Input name="linkedin_url" defaultValue={app.candidate.linkedin_url ?? ""} /></Label><Label>GitHub URL<Input name="github_url" defaultValue={app.candidate.github_url ?? ""} /></Label><Label>Notes<Textarea name="notes" defaultValue={app.candidate.notes ?? ""} rows={3} /></Label><Button className="mt-2" disabled={save.isPending}>Save changes</Button></form>}
+    <section className="space-y-2"><h3 className="text-sm font-semibold">Application</h3><p className="text-sm">{app.job.title}</p><p className="text-xs text-muted-foreground">Applied {new Date(app.created_at).toLocaleDateString()}</p><Select value={app.stage} onValueChange={(v) => move(app.id, v as Stage)}><SelectTrigger aria-label="Move candidate to stage"><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select></section>
+    <section className="space-y-2"><h3 className="text-sm font-semibold">CV</h3><div className="flex items-center gap-2">{app.cv_path && <Button variant="outline" size="sm" onClick={async () => { try { window.open(await getCvUrl(app.cv_path!), "_blank", "noopener,noreferrer"); } catch { toast.error("Could not open the CV."); } }}>Download CV</Button>}<input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} /><Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{upload.isPending ? "Uploading…" : app.cv_path ? "Replace CV" : "Upload CV"}</Button></div></section>
+    <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3><p className="text-sm text-muted-foreground">Activity timeline coming later.</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
+  </div>}</SheetContent></Sheet>;
 }
