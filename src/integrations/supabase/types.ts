@@ -14,6 +14,64 @@ export type Database = {
   }
   public: {
     Tables: {
+      application_events: {
+        Row: {
+          actor_id: string | null
+          actor_name: string | null
+          actor_role: Database["public"]["Enums"]["app_role"] | null
+          application_id: string
+          company_id: string
+          created_at: string
+          detail: string | null
+          event_type: string
+          from_stage: Database["public"]["Enums"]["application_stage"] | null
+          id: string
+          to_stage: Database["public"]["Enums"]["application_stage"] | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          actor_name?: string | null
+          actor_role?: Database["public"]["Enums"]["app_role"] | null
+          application_id: string
+          company_id: string
+          created_at?: string
+          detail?: string | null
+          event_type: string
+          from_stage?: Database["public"]["Enums"]["application_stage"] | null
+          id?: string
+          to_stage?: Database["public"]["Enums"]["application_stage"] | null
+        }
+        Update: {
+          actor_id?: string | null
+          actor_name?: string | null
+          actor_role?: Database["public"]["Enums"]["app_role"] | null
+          application_id?: string
+          company_id?: string
+          created_at?: string
+          detail?: string | null
+          event_type?: string
+          from_stage?: Database["public"]["Enums"]["application_stage"] | null
+          id?: string
+          to_stage?: Database["public"]["Enums"]["application_stage"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "application_events_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "application_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       applications: {
         Row: {
           candidate_id: string
@@ -21,7 +79,9 @@ export type Database = {
           cv_path: string | null
           id: string
           job_id: string
+          rejection_reason: string | null
           stage: Database["public"]["Enums"]["application_stage"]
+          stage_changed_at: string
           updated_at: string
         }
         ComputedFields: never
@@ -31,7 +91,9 @@ export type Database = {
           cv_path?: string | null
           id?: string
           job_id: string
+          rejection_reason?: string | null
           stage?: Database["public"]["Enums"]["application_stage"]
+          stage_changed_at?: string
           updated_at?: string
         }
         Update: {
@@ -40,7 +102,9 @@ export type Database = {
           cv_path?: string | null
           id?: string
           job_id?: string
+          rejection_reason?: string | null
           stage?: Database["public"]["Enums"]["application_stage"]
+          stage_changed_at?: string
           updated_at?: string
         }
         Relationships: [
