@@ -29,7 +29,7 @@ export function AppHeader({ nav = true }: { nav?: boolean }) {
   return (
     <header className="sticky top-0 z-20 border-b bg-background">
       <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-4 px-4">
-        <Link to={isAdmin ? "/admin/companies" : "/jobs"} className="flex shrink-0 items-center gap-2">
+        <Link to="/overview" className="flex shrink-0 items-center gap-2">
           <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <Briefcase className="size-3.5" />
           </div>
@@ -37,6 +37,7 @@ export function AppHeader({ nav = true }: { nav?: boolean }) {
         </Link>
         {nav && (
           <nav className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Main navigation">
+            <Link to="/overview" className={linkCls} activeProps={{ className: "bg-muted text-foreground" }}>Overview</Link>
             {isAdmin && (
               <>
                 <Link to="/admin/companies" className={linkCls} activeProps={{ className: "bg-muted text-foreground" }}>Companies</Link>

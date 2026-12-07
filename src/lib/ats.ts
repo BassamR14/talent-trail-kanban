@@ -3,25 +3,44 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const queryKeys = {
   companies: ["companies"] as const,
-  jobs: (companyId?: string) => (companyId === undefined ? (["jobs"] as const) : (["jobs", companyId] as const)),
+  jobs: (companyId?: string) =>
+    companyId === undefined ? (["jobs"] as const) : (["jobs", companyId] as const),
   applications: (companyId?: string) =>
     companyId === undefined ? (["applications"] as const) : (["applications", companyId] as const),
   applicationEvents: (applicationId?: string) =>
-    applicationId === undefined ? (["application-events"] as const) : (["application-events", applicationId] as const),
+    applicationId === undefined
+      ? (["application-events"] as const)
+      : (["application-events", applicationId] as const),
+  recentApplicationEvents: (companyId?: string) =>
+    companyId === undefined
+      ? (["recent-application-events"] as const)
+      : (["recent-application-events", companyId] as const),
   adminUsers: ["admin-users"] as const,
+  platformSummary: ["platform-summary"] as const,
 };
 
 const INVALIDATION_DEPS = {
   jobs: [queryKeys.jobs(), queryKeys.companies, queryKeys.applications()],
-  applications: [queryKeys.applications(), queryKeys.applicationEvents(), queryKeys.jobs(), queryKeys.companies],
+  applications: [
+    queryKeys.applications(),
+    queryKeys.applicationEvents(),
+    queryKeys.recentApplicationEvents(),
+    queryKeys.jobs(),
+    queryKeys.companies,
+  ],
   users: [queryKeys.adminUsers, queryKeys.companies],
   companies: [queryKeys.companies],
 } as const;
 
 export type InvalidationScope = keyof typeof INVALIDATION_DEPS;
 
-export function invalidateRelatedQueries(qc: Pick<QueryClient, "invalidateQueries">, scope: InvalidationScope) {
-  return Promise.all(INVALIDATION_DEPS[scope].map((queryKey) => qc.invalidateQueries({ queryKey })));
+export function invalidateRelatedQueries(
+  qc: Pick<QueryClient, "invalidateQueries">,
+  scope: InvalidationScope,
+) {
+  return Promise.all(
+    INVALIDATION_DEPS[scope].map((queryKey) => qc.invalidateQueries({ queryKey })),
+  );
 }
 
 export const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"] as const;
@@ -46,6 +65,61 @@ export type Job = {
   slug: string;
   created_at: string;
 };
+
+export type OverviewStats = {
+  openJobs: number;
+  activeCandidates: number;
+  newThisWeek: number;
+  countPerStage: Record<Stage, number>;
+  activeCandidatesPerJob: Record<string, number>;
+};
+
+const ACTIVE_STAGES: Stage[] = ["applied", "screening", "interview", "offer"];
+
+export function computeOverviewStats(
+  applications: ApplicationRow[],
+  jobs: Job[],
+  now = new Date(),
+): OverviewStats {
+  const countPerStage = Object.fromEntries(STAGES.map((stage) => [stage, 0])) as Record<
+    Stage,
+    number
+  >;
+  const activeCandidatesPerJob: Record<string, number> = {};
+  const weekAgo = now.getTime() - 7 * 86_400_000;
+  let activeCandidates = 0;
+  let newThisWeek = 0;
+  for (const application of applications) {
+    countPerStage[application.stage] += 1;
+    if (ACTIVE_STAGES.includes(application.stage)) {
+      activeCandidates += 1;
+      activeCandidatesPerJob[application.job_id] =
+        (activeCandidatesPerJob[application.job_id] ?? 0) + 1;
+    }
+    const created = new Date(application.created_at).getTime();
+    if (created >= weekAgo && created <= now.getTime()) newThisWeek += 1;
+  }
+  return {
+    openJobs: jobs.filter((job) => job.status === "open").length,
+    activeCandidates,
+    newThisWeek,
+    countPerStage,
+    activeCandidatesPerJob,
+  };
+}
+
+export function getStaleApplications(applications: ApplicationRow[], now = new Date(), days = 14) {
+  const threshold = now.getTime() - days * 86_400_000;
+  return applications
+    .filter(
+      (application) =>
+        ACTIVE_STAGES.includes(application.stage) &&
+        new Date(application.stage_changed_at).getTime() < threshold,
+    )
+    .sort(
+      (a, b) => new Date(a.stage_changed_at).getTime() - new Date(b.stage_changed_at).getTime(),
+    );
+}
 
 export function makeSlug(title: string) {
   const base = title
@@ -74,12 +148,38 @@ export const companiesQuery = {
       .select("id,name,created_at,profiles(count),jobs(count)")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    type CompanyResult = { id: string; name: string; created_at: string; profiles: { count: number }[]; jobs: { count: number }[] };
+    type CompanyResult = {
+      id: string;
+      name: string;
+      created_at: string;
+      profiles: { count: number }[];
+      jobs: { count: number }[];
+    };
     return ((data ?? []) as unknown as CompanyResult[]).map(({ profiles, jobs, ...company }) => ({
       ...company,
       user_count: profiles[0]?.count ?? 0,
       job_count: jobs[0]?.count ?? 0,
     }));
+  },
+};
+
+export const platformSummaryQuery = {
+  queryKey: queryKeys.platformSummary,
+  queryFn: async () => {
+    const [companies, users, jobs, candidates] = await Promise.all([
+      supabase.from("companies").select("id", { count: "exact", head: true }),
+      supabase.from("profiles").select("id", { count: "exact", head: true }),
+      supabase.from("jobs").select("id", { count: "exact", head: true }).eq("status", "open"),
+      supabase.from("candidates").select("id", { count: "exact", head: true }),
+    ]);
+    const error = companies.error ?? users.error ?? jobs.error ?? candidates.error;
+    if (error) throw error;
+    return {
+      companies: companies.count ?? 0,
+      users: users.count ?? 0,
+      openJobs: jobs.count ?? 0,
+      candidates: candidates.count ?? 0,
+    };
   },
 };
 
@@ -104,7 +204,14 @@ export type ApplicationRow = {
   cv_path: string | null;
   rejection_reason: string | null;
   stage_changed_at: string;
-  candidate: { id: string; name: string; email: string; linkedin_url: string | null; github_url: string | null; notes: string | null };
+  candidate: {
+    id: string;
+    name: string;
+    email: string;
+    linkedin_url: string | null;
+    github_url: string | null;
+    notes: string | null;
+  };
   job: { id: string; title: string };
 };
 
@@ -114,7 +221,9 @@ export function applicationsQuery(companyId?: string) {
     queryFn: async () => {
       let query = supabase
         .from("applications")
-        .select("id,stage,job_id,created_at,cv_path,rejection_reason,stage_changed_at,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)");
+        .select(
+          "id,stage,job_id,created_at,cv_path,rejection_reason,stage_changed_at,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)",
+        );
       if (companyId) query = query.eq("job.company_id", companyId);
       const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
@@ -142,7 +251,9 @@ export function applicationEventsQuery(applicationId: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("application_events")
-        .select("id,application_id,event_type,from_stage,to_stage,actor_id,actor_name,actor_role,detail,created_at")
+        .select(
+          "id,application_id,event_type,from_stage,to_stage,actor_id,actor_name,actor_role,detail,created_at",
+        )
         .eq("application_id", applicationId)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -151,9 +262,69 @@ export function applicationEventsQuery(applicationId: string) {
   };
 }
 
+export type RecentApplicationEventRow = ApplicationEventRow & {
+  application: { candidate: { name: string } | null; job: { title: string } | null };
+};
+
+export function recentApplicationEventsQuery(companyId?: string) {
+  return {
+    queryKey: queryKeys.recentApplicationEvents(companyId),
+    queryFn: async () => {
+      let query = supabase
+        .from("application_events")
+        .select(
+          "id,application_id,event_type,from_stage,to_stage,actor_id,actor_name,actor_role,detail,created_at,application:applications!inner(candidate:candidates(name),job:jobs!inner(title))",
+        );
+      if (companyId) query = query.eq("application.job.company_id", companyId);
+      const { data, error } = await query.order("created_at", { ascending: false }).limit(10);
+      if (error) throw error;
+      return (data ?? []) as unknown as RecentApplicationEventRow[];
+    },
+  };
+}
+
+export function eventDescription(event: ApplicationEventRow) {
+  if (event.from_stage && event.to_stage)
+    return `Moved from ${STAGE_LABELS[event.from_stage]} to ${STAGE_LABELS[event.to_stage]}`;
+  const type = event.event_type.toLowerCase();
+  if (type.includes("cv")) return "CV uploaded";
+  if (type.includes("appl")) return "Applied";
+  return event.event_type.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function eventActor(event: ApplicationEventRow) {
+  if (!event.actor_id) return "Applicant";
+  const name = event.actor_name?.trim() || "Team member";
+  return event.actor_role === "admin" ? `${name} (admin)` : name;
+}
+
+export function relativeTime(value: string) {
+  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(seconds);
+  const [amount, unit] =
+    abs < 60
+      ? [seconds, "second"]
+      : abs < 3600
+        ? [Math.round(seconds / 60), "minute"]
+        : abs < 86400
+          ? [Math.round(seconds / 3600), "hour"]
+          : abs < 2_592_000
+            ? [Math.round(seconds / 86400), "day"]
+            : abs < 31_536_000
+              ? [Math.round(seconds / 2_592_000), "month"]
+              : [Math.round(seconds / 31_536_000), "year"];
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
+    amount,
+    unit as Intl.RelativeTimeFormatUnit,
+  );
+}
+
 export function filterApplications(apps: ApplicationRow[], jobId: string, q: string) {
   const term = q.trim().toLowerCase();
-  return apps.filter((a) => (!jobId || a.job_id === jobId) && (!term || a.candidate.name.toLowerCase().includes(term)));
+  return apps.filter(
+    (a) =>
+      (!jobId || a.job_id === jobId) && (!term || a.candidate.name.toLowerCase().includes(term)),
+  );
 }
 
 export function publicApplyUrl(slug: string, origin: string) {

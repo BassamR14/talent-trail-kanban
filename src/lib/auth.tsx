@@ -22,7 +22,7 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
 }
 
 export function homeForRole(role: Profile["role"] | undefined) {
-  return role === "admin" ? "/admin" : "/jobs";
+  return "/overview";
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

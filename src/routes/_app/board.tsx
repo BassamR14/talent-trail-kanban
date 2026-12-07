@@ -8,7 +8,21 @@ import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, use
 import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { applicationEventsQuery, applicationsQuery, getCvUrl, filterApplications, invalidateRelatedQueries, jobsQuery, STAGES, STAGE_LABELS, type ApplicationEventRow, type ApplicationRow, type Stage } from "@/lib/ats";
+import {
+  applicationEventsQuery,
+  applicationsQuery,
+  eventActor,
+  eventDescription,
+  getCvUrl,
+  filterApplications,
+  invalidateRelatedQueries,
+  jobsQuery,
+  relativeTime,
+  STAGES,
+  STAGE_LABELS,
+  type ApplicationRow,
+  type Stage,
+} from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -175,7 +189,6 @@ function BoardPage() {
     </div>
   );
 }
-
 function Column({ stage, items, onCollapse, onOpen }: { stage: Stage; items: ApplicationRow[]; onCollapse?: () => void; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
@@ -273,25 +286,4 @@ function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow
     {app.stage === "rejected" && app.rejection_reason && <section className="border-t pt-4"><h3 className="text-sm font-semibold">Rejection reason</h3><p className="text-sm text-muted-foreground">{app.rejection_reason}</p></section>}
     <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3>{eventsLoading ? <p className="text-sm text-muted-foreground">Loading activity…</p> : eventsError ? <p className="text-sm text-muted-foreground">Could not load activity.</p> : events.length ? <ol className="space-y-3">{events.map((event) => <li key={event.id} className="border-l-2 pl-3"><p className="text-sm">{eventDescription(event)}</p><p className="text-xs text-muted-foreground">{eventActor(event)} · <time title={new Date(event.created_at).toLocaleString()}>{relativeTime(event.created_at)}</time></p>{(event.to_stage === "rejected" || event.event_type.toLowerCase().includes("reject")) && event.detail && <p className="mt-1 text-xs text-muted-foreground">Reason: {event.detail}</p>}</li>)}</ol> : <p className="text-sm text-muted-foreground">No activity yet.</p>}</section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
   </div>}</SheetContent></Sheet>;
-}
-
-function eventDescription(event: ApplicationEventRow) {
-  if (event.from_stage && event.to_stage) return `Moved from ${STAGE_LABELS[event.from_stage]} to ${STAGE_LABELS[event.to_stage]}`;
-  const type = event.event_type.toLowerCase();
-  if (type.includes("cv")) return "CV uploaded";
-  if (type.includes("appl")) return "Applied";
-  return event.event_type.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function eventActor(event: ApplicationEventRow) {
-  if (!event.actor_id) return "Applicant";
-  const name = event.actor_name?.trim() || "Team member";
-  return event.actor_role === "admin" ? `${name} (admin)` : name;
-}
-
-function relativeTime(value: string) {
-  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
-  const abs = Math.abs(seconds);
-  const [amount, unit] = abs < 60 ? [seconds, "second"] : abs < 3600 ? [Math.round(seconds / 60), "minute"] : abs < 86400 ? [Math.round(seconds / 3600), "hour"] : abs < 2_592_000 ? [Math.round(seconds / 86400), "day"] : abs < 31_536_000 ? [Math.round(seconds / 2_592_000), "month"] : [Math.round(seconds / 31_536_000), "year"];
-  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount, unit as Intl.RelativeTimeFormatUnit);
 }

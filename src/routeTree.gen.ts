@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppBoardRouteImport } from './routes/_app/board'
 import { Route as AppJobsRouteImport } from './routes/_app/jobs'
+import { Route as AppOverviewRouteImport } from './routes/_app/overview'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCompaniesRouteImport } from './routes/admin.companies'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
@@ -49,6 +50,11 @@ const AppJobsRoute = AppJobsRouteImport.update({
   path: '/jobs',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOverviewRoute = AppOverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
+  getParentRoute: () => AppRoute,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/board': typeof AppBoardRoute
   '/jobs': typeof AppJobsRoute
+  '/overview': typeof AppOverviewRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
   '/apply/$slug': typeof ApplySlugRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/board': typeof AppBoardRoute
   '/jobs': typeof AppJobsRoute
+  '/overview': typeof AppOverviewRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
   '/apply/$slug': typeof ApplySlugRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/board': typeof AppBoardRoute
   '/_app/jobs': typeof AppJobsRoute
+  '/_app/overview': typeof AppOverviewRoute
   '/admin/companies': typeof AdminCompaniesRoute
   '/admin/users': typeof AdminUsersRoute
   '/apply/$slug': typeof ApplySlugRoute
@@ -112,6 +121,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/board'
     | '/jobs'
+    | '/overview'
     | '/admin/companies'
     | '/admin/users'
     | '/apply/$slug'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/board'
     | '/jobs'
+    | '/overview'
     | '/admin/companies'
     | '/admin/users'
     | '/apply/$slug'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/board'
     | '/_app/jobs'
+    | '/_app/overview'
     | '/admin/companies'
     | '/admin/users'
     | '/apply/$slug'
@@ -192,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppJobsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/overview': {
+      id: '/_app/overview'
+      path: '/overview'
+      fullPath: '/overview'
+      preLoaderRoute: typeof AppOverviewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
@@ -226,11 +245,13 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppBoardRoute: typeof AppBoardRoute
   AppJobsRoute: typeof AppJobsRoute
+  AppOverviewRoute: typeof AppOverviewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppBoardRoute: AppBoardRoute,
   AppJobsRoute: AppJobsRoute,
+  AppOverviewRoute: AppOverviewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

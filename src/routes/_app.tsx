@@ -14,16 +14,17 @@ function CustomerLayout() {
   const { selectedCompany, selectionReady, companiesLoading } = useAdminCompany();
   const navigate = useNavigate();
   const isBoard = Boolean(useMatch({ from: "/_app/board", shouldThrow: false }));
+  const isOverview = Boolean(useMatch({ from: "/_app/overview", shouldThrow: false }));
   const isAdmin = profile?.role === "admin";
   const adminLoading = isAdmin && (!selectionReady || companiesLoading);
 
   useEffect(() => {
     if (loading || adminLoading) return;
     if (!session) navigate({ to: "/login", replace: true });
-    else if (isAdmin && !selectedCompany) navigate({ to: "/admin/companies", replace: true });
-  }, [loading, adminLoading, session, isAdmin, selectedCompany, navigate]);
+    else if (isAdmin && !selectedCompany && !isOverview) navigate({ to: "/admin/companies", replace: true });
+  }, [loading, adminLoading, session, isAdmin, selectedCompany, isOverview, navigate]);
 
-  if (loading || adminLoading || !session || (isAdmin && !selectedCompany)) return <div className="min-h-screen bg-muted/40" />;
+  if (loading || adminLoading || !session || (isAdmin && !selectedCompany && !isOverview)) return <div className="min-h-screen bg-muted/40" />;
   if (!isAdmin && profile?.role !== "customer") return <div className="min-h-screen bg-muted/40" />;
   if (!isAdmin && !profile.company_id)
     return (
