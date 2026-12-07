@@ -69,6 +69,7 @@ function BoardPage() {
   const companyId = companyIdForRole(profile?.role ?? "customer", selectedCompanyId);
   const applicationOptions = applicationsQuery(companyId);
   const { data: jobs = [] } = useQuery(jobsQuery(companyId));
+  const openJobs = jobs.filter((candidateJob) => candidateJob.status === "open");
   const { data: apps = [], isLoading } = useQuery(applicationOptions);
   const [addOpen, setAddOpen] = useState(false);
   const [rejectedOpen, setRejectedOpen] = useState(false);
@@ -159,7 +160,7 @@ function BoardPage() {
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search candidates" placeholder="Search candidate…" className="h-9 w-56 pl-8" value={q} onChange={(e) => navigate({ to: ".", search: (p) => ({ ...p, q: e.target.value }), replace: true })} />
         </div>
-        <Button onClick={() => setAddOpen(true)} disabled={jobs.length === 0}><Plus className="size-4" /> Add candidate</Button>
+        <Button onClick={() => setAddOpen(true)} disabled={openJobs.length === 0}><Plus className="size-4" /> Add candidate</Button>
       </div>
 
       {isLoading ? (
@@ -184,7 +185,7 @@ function BoardPage() {
         </DndContext>
       )}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || ""} companyId={companyId} />
+      <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={openJobs} defaultJobId={job || ""} companyId={companyId} />
       <CandidatePanel app={selectedApp} candidateApplications={selectedApp ? apps.filter((candidate) => candidate.candidate.id === selectedApp.candidate.id) : []} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={requestStageMove} />
       <Dialog open={!!pendingRejection} onOpenChange={(open) => { if (!open) setPendingRejection(null); }}><DialogContent><DialogHeader><DialogTitle>Reason for rejection</DialogTitle></DialogHeader><div className="space-y-3"><Select value={rejectionPreset} onValueChange={setRejectionPreset}><SelectTrigger aria-label="Rejection reason"><SelectValue /></SelectTrigger><SelectContent>{["Not enough experience", "Not a culture fit", "Candidate withdrew", "Position filled", "Other"].map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select><Textarea value={rejectionText} onChange={(e) => setRejectionText(e.target.value)} placeholder="Optional details" rows={3} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setPendingRejection(null)}>Cancel</Button><Button type="button" onClick={confirmRejection} disabled={move.isPending}>Move to Rejected</Button></DialogFooter></DialogContent></Dialog>
     </div>

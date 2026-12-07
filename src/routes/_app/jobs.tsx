@@ -71,7 +71,7 @@ function JobsPage() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <div className="inline-flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => setAddCandidateJobId(j.id)}><UserPlus className="size-3.5" /> Add candidate</Button>
+                      <Button variant="ghost" size="sm" disabled={j.status !== "open"} onClick={() => setAddCandidateJobId(j.id)}><UserPlus className="size-3.5" /> Add candidate</Button>
                       <Button variant="ghost" size="sm" onClick={() => { setEditing(j); setOpen(true); }}><Pencil className="size-3.5" /> Edit</Button>
                     </div>
                   </TableCell>

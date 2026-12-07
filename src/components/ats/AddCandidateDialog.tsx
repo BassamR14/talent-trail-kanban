@@ -27,6 +27,7 @@ type Values = z.infer<typeof schema>;
 
 export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, companyId }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; defaultJobId?: string; companyId: string | undefined }) {
   const qc = useQueryClient();
+  const openJobs = jobs.filter((job) => job.status === "open");
   const uploadCv = useServerFn(uploadApplicationCv);
   const fileInput = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
@@ -36,11 +37,12 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
   useEffect(() => {
     if (open) {
       setError(null);
-      setValues({ job_id: defaultJobId ?? "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
+      const selectedJobId = defaultJobId && openJobs.some((job) => job.id === defaultJobId) ? defaultJobId : "";
+      setValues({ job_id: selectedJobId, name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
       setCv(null);
       if (fileInput.current) fileInput.current.value = "";
     }
-  }, [open, defaultJobId]);
+  }, [open, defaultJobId, jobs]);
 
   const save = useMutation({
     mutationFn: async ({ values: { job_id, ...c }, cv }: { values: Values; cv: File | null }) => {
@@ -123,7 +125,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
             <Label>Job</Label>
             <Select value={values.job_id} onValueChange={(v) => setValues((s) => ({ ...s, job_id: v }))}>
               <SelectTrigger aria-label="Job"><SelectValue placeholder="Choose a job" /></SelectTrigger>
-              <SelectContent>{jobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title}</SelectItem>)}</SelectContent>
+              <SelectContent>{openJobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
