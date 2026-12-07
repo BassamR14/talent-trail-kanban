@@ -52,7 +52,7 @@ export const getCompanyDeletionPreview = createServerFn({ method: "POST" })
     }
     if (!company) {
       setResponseStatus(404);
-      throw new Error(companyError?.message ?? "Company not found");
+      throw new Error("Company not found");
     }
     const [users, jobs, candidates] = await Promise.all([
       context.supabase

@@ -271,7 +271,7 @@ function PlatformOverview({
   summary,
   loading,
 }: {
-  summary?: { companies: number; users: number; openJobs: number; candidates: number };
+  summary: { companies: number; users: number; openJobs: number; candidates: number } | undefined;
   loading: boolean;
 }) {
   return (
