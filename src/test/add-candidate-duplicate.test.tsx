@@ -52,8 +52,8 @@ const supabase = {
     function execute() {
       if (table === "candidates") {
         if (mode === "insert") {
-          const email = String(values.email);
-          const company = String(values.company_id);
+          const email = String(values["email"]);
+          const company = String(values["company_id"]);
           const clash =
             candidates.find(
               (c) => c.company_id === company && normalize(c.email) === normalize(email),
@@ -82,13 +82,13 @@ const supabase = {
       }
       if (table === "applications" && mode === "insert") {
         const clash = applications.some(
-          (a) => a.candidate_id === values.candidate_id && a.job_id === values.job_id,
+          (a) => a.candidate_id === values["candidate_id"] && a.job_id === values["job_id"],
         );
         if (clash) return { data: null, error: { code: "23505" } };
         const row = {
           id: `application-${applications.length + 1}`,
-          candidate_id: String(values.candidate_id),
-          job_id: String(values.job_id),
+          candidate_id: String(values["candidate_id"]),
+          job_id: String(values["job_id"]),
         };
         applications.push(row);
         return { data: { id: row.id }, error: null };
