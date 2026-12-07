@@ -3,6 +3,7 @@ import { setResponseStatus } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { applicationSchema, cvError, MAX_CV_BYTES, type ApplyResult } from "@/lib/apply";
+import { normalizeEmail } from "@/lib/ats";
 
 export type PublicJob = {
   title: string;
@@ -61,14 +62,31 @@ export const submitApplication = createServerFn({ method: "POST" })
     if (!job || job.status !== "open")
       return { ok: false, error: "This position is no longer open." };
 
-    const { data: existing } = await supabaseAdmin
-      .from("candidates")
-      .select("id")
-      .eq("company_id", job.company_id)
-      .ilike("email", data.email)
-      .limit(1)
-      .maybeSingle();
+    const email = normalizeEmail(data.email);
+    const findCandidate = async () => {
+      let offset = 0;
+      while (true) {
+        const { data: candidates, error } = await supabaseAdmin
+          .from("candidates")
+          .select("id,email")
+          .eq("company_id", job.company_id)
+          .order("id")
+          .range(offset, offset + 499);
+        if (error) throw error;
+        const match = (candidates ?? []).find((candidate) => normalizeEmail(candidate.email) === email);
+        if (match) return { id: match.id };
+        if (!candidates || candidates.length < 500) return null;
+        offset += candidates.length;
+      }
+    };
 
+    let existing;
+    try {
+      existing = await findCandidate();
+    } catch (error) {
+      console.error("Candidate lookup failed", error);
+      return { ok: false, error: "Could not submit your application. Please try again." };
+    }
     let candidateId = existing?.id;
     let createdCandidate = false;
     if (!candidateId) {
@@ -77,16 +95,28 @@ export const submitApplication = createServerFn({ method: "POST" })
         .insert({
           company_id: job.company_id,
           name: data.full_name,
-          email: data.email,
+          email,
           linkedin_url: data.linkedin_url,
           github_url: data.github_url,
         })
         .select("id")
         .single();
-      if (error || !c)
+      if (error?.code === "23505") {
+        try {
+          const concurrentCandidate = await findCandidate();
+          if (!concurrentCandidate)
+            return { ok: false, error: "Could not submit your application. Please try again." };
+          candidateId = concurrentCandidate.id;
+        } catch (lookupError) {
+          console.error("Candidate re-fetch failed after duplicate email conflict", lookupError);
+          return { ok: false, error: "Could not submit your application. Please try again." };
+        }
+      } else if (error || !c) {
         return { ok: false, error: "Could not submit your application. Please try again." };
-      candidateId = c.id;
-      createdCandidate = true;
+      } else {
+        candidateId = c.id;
+        createdCandidate = true;
+      }
     }
 
     const { data: app, error: appError } = await supabaseAdmin
@@ -96,7 +126,7 @@ export const submitApplication = createServerFn({ method: "POST" })
       .single();
     if (appError || !app) {
       if (appError?.code === "23505")
-        return { ok: false, error: "You've already applied to this job." };
+        return { ok: false, error: "This candidate is already in this job" };
       if (createdCandidate) await supabaseAdmin.from("candidates").delete().eq("id", candidateId);
       return { ok: false, error: "Could not submit your application. Please try again." };
     }

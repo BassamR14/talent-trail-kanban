@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadApplicationCv } from "@/lib/apply.functions";
 import { cvError } from "@/lib/apply";
-import { invalidateRelatedQueries, type Job } from "@/lib/ats";
+import { invalidateRelatedQueries, normalizeEmail, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,34 +44,64 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
 
   const save = useMutation({
     mutationFn: async ({ values: { job_id, ...c }, cv }: { values: Values; cv: File | null }) => {
-      const { data, error } = await supabase
-        .from("candidates")
-        .insert({ ...c, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
-        .select("id")
-        .single();
-      if (error) throw error;
-      const app = await supabase.from("applications").insert({ candidate_id: data.id, job_id }).select("id").single();
-      if (app.error) throw app.error;
+      const email = normalizeEmail(c.email);
+      const findCandidate = async () => {
+        let offset = 0;
+        while (true) {
+          let query = supabase.from("candidates").select("id,email");
+          if (companyId) query = query.eq("company_id", companyId);
+          const { data, error } = await query.order("id").range(offset, offset + 499);
+          if (error) throw error;
+          const match = (data ?? []).find((candidate) => normalizeEmail(candidate.email) === email);
+          if (match) return { id: match.id };
+          if (!data || data.length < 500) return null;
+          offset += data.length;
+        }
+      };
+
+      let candidate = await findCandidate();
+      let reusedCandidate = Boolean(candidate);
+      if (!candidate) {
+        const result = await supabase
+          .from("candidates")
+          .insert({ ...c, email, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
+          .select("id")
+          .single();
+        if (result.error?.code === "23505") {
+          candidate = await findCandidate();
+          reusedCandidate = Boolean(candidate);
+          if (!candidate) throw new Error("Could not find the existing candidate after a duplicate email conflict.");
+        } else if (result.error || !result.data) {
+          throw result.error ?? new Error("Could not create the candidate.");
+        } else {
+          candidate = result.data;
+        }
+      }
+
+      const app = await supabase.from("applications").insert({ candidate_id: candidate.id, job_id }).select("id").single();
+      if (app.error?.code === "23505") throw new Error("This candidate is already in this job");
+      if (app.error || !app.data) throw app.error ?? new Error("Could not add the candidate to this job.");
       if (cv) {
         const formData = new FormData();
         formData.set("application_id", app.data.id);
         formData.set("cv", cv);
         try {
           await uploadCv({ data: formData });
-          return { cvUploadFailed: false };
+          return { cvUploadFailed: false, reusedCandidate };
         } catch {
-          return { cvUploadFailed: true };
+          return { cvUploadFailed: true, reusedCandidate };
         }
       }
-      return { cvUploadFailed: false };
+      return { cvUploadFailed: false, reusedCandidate };
     },
-    onSuccess: ({ cvUploadFailed }) => {
+    onSuccess: ({ cvUploadFailed, reusedCandidate }) => {
       void invalidateRelatedQueries(qc, "applications");
       if (cvUploadFailed) toast.error("Candidate added, but the CV could not be uploaded. You can upload it later.");
-      else toast.success("Candidate added");
+      if (reusedCandidate) toast.success("Existing candidate found, added to this job");
+      else if (!cvUploadFailed) toast.success("Candidate added");
       onOpenChange(false);
     },
-    onError: () => setError("Could not add the candidate. Please try again."),
+    onError: (cause) => setError(cause instanceof Error && cause.message === "This candidate is already in this job" ? cause.message : "Could not add the candidate. Please try again."),
   });
 
   function onSubmit(e: FormEvent) {

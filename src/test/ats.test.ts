@@ -8,6 +8,7 @@ import {
   getStaleApplications,
   invalidateRelatedQueries,
   makeSlug,
+  normalizeEmail,
   queryKeys,
   type ApplicationRow,
   type ApplicationEventRow,
@@ -31,6 +32,11 @@ describe("makeSlug", () => {
     expect(a).toMatch(/^senior-engineer-[a-z0-9]+$/);
     expect(makeSlug("Senior Engineer!")).not.toBe(a);
   });
+});
+
+describe("normalizeEmail", () => {
+  it("trims surrounding whitespace", () => expect(normalizeEmail("  jane@example.com  ")).toBe("jane@example.com"));
+  it("lowercases mixed case", () => expect(normalizeEmail("Jane.Doe@Example.COM")).toBe("jane.doe@example.com"));
 });
 
 describe("buildApplicationCvPaths", () => {

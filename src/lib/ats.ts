@@ -74,6 +74,10 @@ export type Job = {
   created_at: string;
 };
 
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
 export type OverviewStats = {
   openJobs: number;
   activeCandidates: number;
