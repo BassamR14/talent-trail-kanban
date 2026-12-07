@@ -12,3 +12,9 @@
 - [x] Prepare the database-only SQL for review.
 - [x] Apply the activity timeline and rejection-reason migration after approval.
 - [x] Verify the new columns, triggers, event backfill, indexes, grants, and read-only access rules.
+
+# Candidate email uniqueness
+
+- [x] Show the duplicate-safe SQL for the unique (company_id, lower(btrim(email))) index before applying it.
+- [x] Apply the index and confirm it rejects a duplicate email in the same company.
+- [x] Add tests for the app's duplicate-email paths (reuse on conflict, new candidate, already-in-this-job).
