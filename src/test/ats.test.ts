@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { buildApplicationCvPaths, buildCompanyCvPaths } from "@/lib/cv-cleanup";
 import {
+  buildCandidateExport,
   computeOverviewStats,
   eventActor,
   filterApplications,
@@ -13,6 +14,7 @@ import {
   type ApplicationRow,
   type ApplicationEventRow,
   type Job,
+  type CandidateExportInput,
 } from "@/lib/ats";
 
 const app = (id: string, job_id: string, name: string) =>
@@ -35,8 +37,113 @@ describe("makeSlug", () => {
 });
 
 describe("normalizeEmail", () => {
-  it("trims surrounding whitespace", () => expect(normalizeEmail("  jane@example.com  ")).toBe("jane@example.com"));
-  it("lowercases mixed case", () => expect(normalizeEmail("Jane.Doe@Example.COM")).toBe("jane.doe@example.com"));
+  it("trims surrounding whitespace", () =>
+    expect(normalizeEmail("  jane@example.com  ")).toBe("jane@example.com"));
+  it("lowercases mixed case", () =>
+    expect(normalizeEmail("Jane.Doe@Example.COM")).toBe("jane.doe@example.com"));
+});
+
+describe("buildCandidateExport", () => {
+  it("shapes multiple applications, removes staff identity, and assigns safe CV names", () => {
+    const input = {
+      candidate: {
+        id: "candidate-1",
+        name: "Jordan Example",
+        email: "jordan@example.com",
+        linkedin_url: null,
+        github_url: null,
+        notes: "Interview follow-up",
+        created_at: "2026-01-01T10:00:00Z",
+      },
+      applications: [
+        {
+          id: "application-1",
+          job_title: "Designer/QA:*?",
+          company_name: "Example Co",
+          stage: "interview",
+          rejection_reason: null,
+          created_at: "2026-01-02T10:00:00Z",
+          stage_changed_at: "2026-01-03T10:00:00Z",
+          cv_path: "company/application-1.pdf",
+          events: [
+            {
+              event_type: "stage_changed",
+              from_stage: "screening",
+              to_stage: "interview",
+              detail: null,
+              created_at: "2026-01-03T10:00:00Z",
+              actor_role: "admin",
+              actor_name: "Private Staff Name",
+              actor_id: "private-user-id",
+            },
+            {
+              event_type: "application_created",
+              from_stage: null,
+              to_stage: "applied",
+              detail: null,
+              created_at: "2026-01-02T10:00:00Z",
+              actor_role: null,
+              actor_name: "Private Applicant Name",
+              actor_id: "private-applicant-id",
+            },
+          ],
+        },
+        {
+          id: "application-2",
+          job_title: "Designer/QA:*?",
+          company_name: "Example Co",
+          stage: "applied",
+          rejection_reason: null,
+          created_at: "2026-01-04T10:00:00Z",
+          stage_changed_at: "2026-01-04T10:00:00Z",
+          cv_path: "company/application-2.pdf",
+          events: [],
+        },
+        {
+          id: "application-3",
+          job_title: "Research (Ops)",
+          company_name: "Example Co",
+          stage: "applied",
+          rejection_reason: null,
+          created_at: "2026-01-05T10:00:00Z",
+          stage_changed_at: "2026-01-05T10:00:00Z",
+          cv_path: null,
+          events: [],
+        },
+      ],
+    } as unknown as CandidateExportInput;
+    const result = buildCandidateExport(
+      input,
+      new Date("2026-02-01T00:00:00Z"),
+      new Set(["application-2"]),
+    );
+    const json = JSON.stringify(result.data);
+    expect(result.data.applications.map((application) => application.cv_file_name)).toEqual([
+      "Designer_QA___.pdf",
+      "Designer_QA___ 2.pdf",
+      null,
+    ]);
+    expect(result.cvFiles.map((file) => file.filename)).toEqual([
+      "Designer_QA___.pdf",
+      "Designer_QA___ 2.pdf",
+    ]);
+    expect(result.cvFiles.every((file) => /^[A-Za-z0-9 ._-]+$/.test(file.filename))).toBe(true);
+    expect(result.data.applications[0]?.events.map((event) => event.actor)).toEqual([
+      "Recruiter",
+      "Applicant",
+    ]);
+    expect(json).not.toContain("Private Staff Name");
+    expect(json).not.toContain("private-user-id");
+    expect(json).not.toContain("candidate-1");
+    expect(json).not.toContain("application-1");
+    expect(json).not.toContain("company/application-1.pdf");
+    expect(result.summary).not.toContain("Private Staff Name");
+    expect(result.summary).not.toContain("candidate-1");
+    expect(result.summary).not.toContain("company/application-1.pdf");
+    expect(result.summary).toContain("Designer_QA___ 2.pdf (unavailable)");
+    expect(result.summary).toContain("CV: None");
+    expect(result.data.exported_at).toBe("2026-02-01T00:00:00.000Z");
+  });
 });
 
 describe("buildApplicationCvPaths", () => {

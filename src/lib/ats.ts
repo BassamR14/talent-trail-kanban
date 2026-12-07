@@ -257,6 +257,144 @@ export type ApplicationEventRow = {
   created_at: string;
 };
 
+export type CandidateExportInput = {
+  candidate: Pick<
+    ApplicationRow["candidate"],
+    "id" | "name" | "email" | "linkedin_url" | "github_url" | "notes"
+  > & { created_at: string };
+  applications: Array<{
+    id: string;
+    job_title: string;
+    company_name: string;
+    stage: Stage;
+    rejection_reason: string | null;
+    created_at: string;
+    stage_changed_at: string;
+    cv_path: string | null;
+    events: Array<
+      Pick<
+        ApplicationEventRow,
+        "event_type" | "from_stage" | "to_stage" | "detail" | "created_at" | "actor_role"
+      >
+    >;
+  }>;
+};
+
+function safeCvFilenameBase(value: string) {
+  const ascii = value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  const safe = ascii
+    .replace(/[^A-Za-z0-9 ._-]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+|\.+$/g, "");
+  return safe || "Job";
+}
+
+export function safeCandidateExportName(value: string) {
+  return safeCvFilenameBase(value);
+}
+
+export function buildCandidateExport(
+  input: CandidateExportInput,
+  exportedAt = new Date(),
+  unavailableCvApplicationIds: ReadonlySet<string> = new Set(),
+) {
+  const usedNames = new Set<string>();
+  const cvFiles: Array<{ application_id: string; path: string; filename: string }> = [];
+  const applications = input.applications.map((application) => {
+    let cvFileName: string | null = null;
+    if (application.cv_path) {
+      const base = safeCvFilenameBase(application.job_title);
+      let suffix = 1;
+      cvFileName = `${base}.pdf`;
+      while (usedNames.has(cvFileName.toLowerCase())) {
+        suffix += 1;
+        cvFileName = `${base} ${suffix}.pdf`;
+      }
+      usedNames.add(cvFileName.toLowerCase());
+      cvFiles.push({
+        application_id: application.id,
+        path: application.cv_path,
+        filename: cvFileName,
+      });
+    }
+    return {
+      job_title: application.job_title,
+      company_name: application.company_name,
+      stage: application.stage,
+      rejection_reason: application.rejection_reason,
+      created_at: application.created_at,
+      stage_changed_at: application.stage_changed_at,
+      cv_file_name: cvFileName,
+      events: application.events.map((event) => ({
+        event_type: event.event_type,
+        from_stage: event.from_stage,
+        to_stage: event.to_stage,
+        detail: event.detail,
+        created_at: event.created_at,
+        actor: event.actor_role === null ? "Applicant" : "Recruiter",
+      })),
+    };
+  });
+  const data = {
+    exported_at: exportedAt.toISOString(),
+    note: "This archive contains the candidate profile, all applications and events across jobs, and available CV files.",
+    candidate: {
+      name: input.candidate.name,
+      email: input.candidate.email,
+      linkedin_url: input.candidate.linkedin_url,
+      github_url: input.candidate.github_url,
+      notes: input.candidate.notes,
+      created_at: input.candidate.created_at,
+    },
+    applications,
+  };
+  const summary = [
+    "Candidate data export",
+    `Exported at: ${data.exported_at}`,
+    data.note,
+    "",
+    "Candidate",
+    `Name: ${data.candidate.name}`,
+    `Email: ${data.candidate.email}`,
+    `LinkedIn: ${data.candidate.linkedin_url ?? "None"}`,
+    `GitHub: ${data.candidate.github_url ?? "None"}`,
+    `Notes: ${data.candidate.notes ?? "None"}`,
+    `Created at: ${data.candidate.created_at}`,
+    "",
+    "Applications",
+    ...(input.applications.length
+      ? input.applications.flatMap((application, index) => {
+          const exportedApplication = applications[index]!;
+          const cvStatus = !exportedApplication.cv_file_name
+            ? "None"
+            : unavailableCvApplicationIds.has(application.id)
+              ? `${exportedApplication.cv_file_name} (unavailable)`
+              : exportedApplication.cv_file_name;
+          return [
+            `${index + 1}. ${exportedApplication.job_title} — ${exportedApplication.company_name}`,
+            `   Stage: ${exportedApplication.stage}`,
+            `   Rejection reason: ${exportedApplication.rejection_reason ?? "None"}`,
+            `   Applied at: ${exportedApplication.created_at}`,
+            `   Stage changed at: ${exportedApplication.stage_changed_at}`,
+            `   CV: ${cvStatus}`,
+            "   Events:",
+            ...(exportedApplication.events.length
+              ? exportedApplication.events.map((event) => {
+                  const stages =
+                    event.from_stage && event.to_stage
+                      ? ` (${event.from_stage} → ${event.to_stage})`
+                      : "";
+                  return `   - ${event.event_type}${stages}: ${event.detail ?? ""} [${event.actor}, ${event.created_at}]`;
+                })
+              : ["   - None"]),
+          ];
+        })
+      : ["None"]),
+  ].join("\n");
+  return { data, summary, cvFiles };
+}
+
 export function applicationEventsQuery(applicationId: string) {
   return {
     queryKey: queryKeys.applicationEvents(applicationId),

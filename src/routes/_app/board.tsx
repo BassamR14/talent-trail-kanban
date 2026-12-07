@@ -5,12 +5,14 @@ import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
+import { strToU8, zipSync } from "fflate";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
   applicationEventsQuery,
   applicationsQuery,
+  buildCandidateExport,
   eventActor,
   eventDescription,
   getCvUrl,
@@ -18,9 +20,11 @@ import {
   invalidateRelatedQueries,
   jobsQuery,
   relativeTime,
+  safeCandidateExportName,
   STAGES,
   STAGE_LABELS,
   type ApplicationRow,
+  type CandidateExportInput,
   type Stage,
 } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
@@ -254,6 +258,7 @@ function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boo
 function CandidatePanel({ app, candidateApplications, open, onOpenChange, move }: { app: ApplicationRow | null; candidateApplications: ApplicationRow[]; open: boolean; onOpenChange: (open: boolean) => void; move: (id: string, stage: Stage) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const qc = useQueryClient();
   const uploadCv = useServerFn(uploadApplicationCv);
   const deleteCandidateFn = useServerFn(deleteCandidate);
@@ -316,6 +321,110 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move }
     if (confirmDelete === "all") removeCandidate.mutate();
     if (confirmDelete === "job") removeApplication.mutate();
   }
+  async function exportCandidateData() {
+    if (!app) return;
+    setExporting(true);
+    try {
+      const { data: candidate, error: candidateError } = await supabase
+        .from("candidates")
+        .select("id,name,email,linkedin_url,github_url,notes,created_at")
+        .eq("id", app.candidate.id)
+        .maybeSingle();
+      if (candidateError || !candidate) {
+        toast.error("Candidate not found");
+        return;
+      }
+
+      const { data: applicationData, error: applicationsError } = await supabase
+        .from("applications")
+        .select("id,stage,rejection_reason,created_at,stage_changed_at,cv_path,job:jobs!inner(title,company:companies(name))")
+        .eq("candidate_id", candidate.id)
+        .order("created_at", { ascending: false });
+      if (applicationsError) throw applicationsError;
+
+      const applicationRows = (applicationData ?? []) as unknown as Array<{
+        id: string;
+        stage: Stage;
+        rejection_reason: string | null;
+        created_at: string;
+        stage_changed_at: string;
+        cv_path: string | null;
+        job: { title: string; company: { name: string } | null };
+      }>;
+      const applicationIds = applicationRows.map((application) => application.id);
+      const { data: eventRows, error: eventsError } = applicationIds.length
+        ? await supabase
+            .from("application_events")
+            .select("application_id,event_type,from_stage,to_stage,detail,created_at,actor_role")
+            .in("application_id", applicationIds)
+            .order("created_at", { ascending: true })
+        : { data: [], error: null };
+      if (eventsError) throw eventsError;
+
+      const eventsByApplication = new Map<string, CandidateExportInput["applications"][number]["events"]>();
+      for (const event of eventRows ?? []) {
+        const events = eventsByApplication.get(event.application_id) ?? [];
+        events.push({
+          event_type: event.event_type,
+          from_stage: event.from_stage,
+          to_stage: event.to_stage,
+          detail: event.detail,
+          created_at: event.created_at,
+          actor_role: event.actor_role,
+        });
+        eventsByApplication.set(event.application_id, events);
+      }
+
+      const exportInput: CandidateExportInput = {
+        candidate,
+        applications: applicationRows.map((application) => ({
+          id: application.id,
+          job_title: application.job.title,
+          company_name: application.job.company?.name ?? "Unknown company",
+          stage: application.stage,
+          rejection_reason: application.rejection_reason,
+          created_at: application.created_at,
+          stage_changed_at: application.stage_changed_at,
+          cv_path: application.cv_path,
+          events: eventsByApplication.get(application.id) ?? [],
+        })),
+      };
+      const exportedAt = new Date();
+      let candidateExport = buildCandidateExport(exportInput, exportedAt);
+      const zipFiles: Record<string, Uint8Array> = {
+        "data.json": strToU8(JSON.stringify(candidateExport.data, null, 2)),
+      };
+      const unavailableCvIds = new Set<string>();
+      const cvDownloads = await Promise.all(candidateExport.cvFiles.map(async (cvFile) => {
+        try {
+          const { data, error } = await supabase.storage.from("cvs").download(cvFile.path);
+          if (error || !data) throw error ?? new Error("CV file not found");
+          return { ...cvFile, bytes: new Uint8Array(await data.arrayBuffer()) };
+        } catch {
+          unavailableCvIds.add(cvFile.application_id);
+          return null;
+        }
+      }));
+      for (const cvDownload of cvDownloads) {
+        if (cvDownload) zipFiles[`cvs/${cvDownload.filename}`] = cvDownload.bytes;
+      }
+      candidateExport = buildCandidateExport(exportInput, exportedAt, unavailableCvIds);
+      zipFiles["summary.txt"] = strToU8(candidateExport.summary);
+
+      const archive = zipSync(zipFiles, { level: 6 });
+      const downloadUrl = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = `candidate-export-${safeCandidateExportName(candidate.name)}-${exportedAt.toISOString().slice(0, 10)}.zip`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      toast.success("Candidate data exported");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not export candidate data.");
+    } finally {
+      setExporting(false);
+    }
+  }
   const deleting = removeCandidate.isPending || removeApplication.isPending;
 
   return <><Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto sm:max-w-lg"><SheetHeader><SheetTitle>{app?.candidate.name ?? "Candidate"}</SheetTitle><SheetDescription>Candidate details and application</SheetDescription></SheetHeader>{app && <div className="space-y-6 p-4">
@@ -325,7 +434,7 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move }
     <section className="space-y-2"><h3 className="text-sm font-semibold">CV</h3><div className="flex items-center gap-2">{app.cv_path && <Button variant="outline" size="sm" onClick={async () => { try { window.open(await getCvUrl(app.cv_path!), "_blank", "noopener,noreferrer"); } catch { toast.error("Could not open the CV."); } }}>Download CV</Button>}<input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} /><Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{upload.isPending ? "Uploading…" : app.cv_path ? "Replace CV" : "Upload CV"}</Button></div></section>
     {app.stage === "rejected" && app.rejection_reason && <section className="border-t pt-4"><h3 className="text-sm font-semibold">Rejection reason</h3><p className="text-sm text-muted-foreground">{app.rejection_reason}</p></section>}
     <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3>{eventsLoading ? <p className="text-sm text-muted-foreground">Loading activity…</p> : eventsError ? <p className="text-sm text-muted-foreground">Could not load activity.</p> : events.length ? <ol className="space-y-3">{events.map((event) => <li key={event.id} className="border-l-2 pl-3"><p className="text-sm">{eventDescription(event)}</p><p className="text-xs text-muted-foreground">{eventActor(event)} · <time title={new Date(event.created_at).toLocaleString()}>{relativeTime(event.created_at)}</time></p>{(event.to_stage === "rejected" || event.event_type.toLowerCase().includes("reject")) && event.detail && <p className="mt-1 text-xs text-muted-foreground">Reason: {event.detail}</p>}</li>)}</ol> : <p className="text-sm text-muted-foreground">No activity yet.</p>}</section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
-    <section className="rounded-lg border border-destructive/40 bg-destructive/5 p-4"><h3 className="font-semibold text-destructive">Danger zone</h3><p className="mt-1 text-sm text-muted-foreground">Permanently remove this candidate and every application, note, event, and CV file across all jobs.</p><Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirmDelete("all")}><Trash2 className="size-4" />Delete candidate from all jobs</Button></section>
+    <section className="rounded-lg border border-destructive/40 bg-destructive/5 p-4"><h3 className="font-semibold text-destructive">Danger zone</h3><p className="mt-1 text-sm text-muted-foreground">Permanently remove this candidate and every application, note, event, and CV file across all jobs.</p><div className="mt-3 flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={exporting} onClick={() => void exportCandidateData()}>{exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}{exporting ? "Exporting…" : "Export data"}</Button><Button variant="destructive" size="sm" onClick={() => setConfirmDelete("all")}><Trash2 className="size-4" />Delete candidate from all jobs</Button></div></section>
   </div>}</SheetContent></Sheet>
   <Dialog open={confirmDelete !== null} onOpenChange={(isOpen) => { if (!isOpen && !deleting) setConfirmDelete(null); }}><DialogContent><DialogHeader><DialogTitle>{confirmDelete === "all" ? `Delete ${app?.candidate.name ?? "candidate"} from all jobs?` : `Remove ${app?.candidate.name ?? "candidate"} from ${app?.job.title ?? "this job"}?`}</DialogTitle></DialogHeader><div className="space-y-2 text-sm text-muted-foreground">{confirmDelete === "all" ? <><p>This permanently deletes the candidate, their notes, and all related data across {candidateApplications.length} {candidateApplications.length === 1 ? "application" : "applications"}, including {cvCount} attached {cvCount === 1 ? "CV file" : "CV files"}.</p><p>Affected jobs: {jobTitles.length ? jobTitles.join(", ") : "None"}.</p></> : lastApplication ? <p>This is their only application, so the candidate will be deleted too, including their notes and all related data.</p> : <p>This permanently removes this application and its CV file. The candidate and their other applications will remain.</p>}<p>This action cannot be undone.</p></div><DialogFooter><Button type="button" variant="outline" disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</Button><Button type="button" variant="destructive" disabled={deleting} onClick={confirmDeletion}>{deleting ? "Deleting…" : confirmDelete === "all" ? "Delete from all jobs" : "Remove from this job"}</Button></DialogFooter></DialogContent></Dialog></>;
 }
