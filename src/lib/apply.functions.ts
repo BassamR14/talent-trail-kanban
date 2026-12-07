@@ -126,7 +126,7 @@ export const submitApplication = createServerFn({ method: "POST" })
       .single();
     if (appError || !app) {
       if (appError?.code === "23505")
-        return { ok: false, error: "This candidate is already in this job" };
+        return { ok: false, error: "You have already applied to this job" };
       if (createdCandidate) await supabaseAdmin.from("candidates").delete().eq("id", candidateId);
       return { ok: false, error: "Could not submit your application. Please try again." };
     }

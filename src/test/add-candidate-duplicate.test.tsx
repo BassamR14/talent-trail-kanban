@@ -184,7 +184,7 @@ describe("adding a candidate when the email is already taken", () => {
     applications.push({ id: "application-existing", candidate_id: CANDIDATE_ID, job_id: JOB_ID });
     submitCandidate("bassam@test.com");
 
-    expect(await screen.findByText("This candidate is already in this job")).toBeInTheDocument();
+    expect(await screen.findByText("This candidate has already applied to this job")).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
     expect(applications).toHaveLength(1);
   });

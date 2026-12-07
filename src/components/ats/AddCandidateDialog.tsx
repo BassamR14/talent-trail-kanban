@@ -79,7 +79,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
       }
 
       const app = await supabase.from("applications").insert({ candidate_id: candidate.id, job_id }).select("id").single();
-      if (app.error?.code === "23505") throw new Error("This candidate is already in this job");
+      if (app.error?.code === "23505") throw new Error("This candidate has already applied to this job");
       if (app.error || !app.data) throw app.error ?? new Error("Could not add the candidate to this job.");
       if (cv) {
         const formData = new FormData();
@@ -101,7 +101,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
       else if (!cvUploadFailed) toast.success("Candidate added");
       onOpenChange(false);
     },
-    onError: (cause) => setError(cause instanceof Error && cause.message === "This candidate is already in this job" ? cause.message : "Could not add the candidate. Please try again."),
+    onError: (cause) => setError(cause instanceof Error && cause.message === "This candidate has already applied to this job" ? cause.message : "Could not add the candidate. Please try again."),
   });
 
   function onSubmit(e: FormEvent) {
