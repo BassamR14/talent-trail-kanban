@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+import { buildApplicationCvPaths, buildCompanyCvPaths } from "@/lib/cv-cleanup";
 import {
   computeOverviewStats,
+  eventActor,
   filterApplications,
   getStaleApplications,
   invalidateRelatedQueries,
   makeSlug,
   queryKeys,
   type ApplicationRow,
+  type ApplicationEventRow,
   type Job,
 } from "@/lib/ats";
 
@@ -27,6 +30,52 @@ describe("makeSlug", () => {
     const a = makeSlug("Senior Engineer!");
     expect(a).toMatch(/^senior-engineer-[a-z0-9]+$/);
     expect(makeSlug("Senior Engineer!")).not.toBe(a);
+  });
+});
+
+describe("buildApplicationCvPaths", () => {
+  it("includes saved and conventional paths and removes duplicates", () => {
+    expect(
+      buildApplicationCvPaths([
+        { id: "app-1", cv_path: "company-1/app-1.pdf", company_id: "company-1" },
+        { id: "app-2", cv_path: "legacy/custom.pdf", company_id: "company-1" },
+        { id: "app-3", cv_path: null, company_id: "company-2" },
+      ]),
+    ).toEqual([
+      "company-1/app-1.pdf",
+      "legacy/custom.pdf",
+      "company-1/app-2.pdf",
+      "company-2/app-3.pdf",
+    ]);
+  });
+});
+
+describe("buildCompanyCvPaths", () => {
+  it("builds bucket-relative paths for files and skips folder entries", () => {
+    expect(
+      buildCompanyCvPaths("company-1", [
+        { name: "app-1.pdf", id: "file-id" },
+        { name: "archive", id: null },
+      ]),
+    ).toEqual(["company-1/app-1.pdf"]);
+  });
+});
+
+describe("eventActor", () => {
+  const event = (values: Partial<ApplicationEventRow>) => values as ApplicationEventRow;
+  it("shows Applicant when actor_role is null even if the actor id was cleared", () => {
+    expect(
+      eventActor(event({ actor_id: null, actor_role: null, actor_name: "Former admin" })),
+    ).toBe("Applicant");
+  });
+  it("uses the saved name or Team member and keeps the admin suffix", () => {
+    expect(
+      eventActor(event({ actor_id: null, actor_role: "customer", actor_name: "Former user" })),
+    ).toBe("Former user");
+    expect(eventActor(event({ actor_role: "customer", actor_name: "  " }))).toBe("Team member");
+    expect(eventActor(event({ actor_role: "admin", actor_name: "Former admin" }))).toBe(
+      "Former admin (admin)",
+    );
   });
 });
 
@@ -120,6 +169,19 @@ describe("invalidateRelatedQueries", () => {
     await invalidateRelatedQueries({ invalidateQueries }, "companies");
     expect(invalidateQueries.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
       queryKeys.companies,
+    ]);
+  });
+
+  it("invalidates all admin deletion dependencies", async () => {
+    const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+    await invalidateRelatedQueries({ invalidateQueries }, "adminDeletion");
+    expect(invalidateQueries.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
+      queryKeys.companies,
+      queryKeys.adminUsers,
+      queryKeys.jobs(),
+      queryKeys.applications(),
+      queryKeys.applicationEvents(),
+      queryKeys.recentApplicationEvents(),
     ]);
   });
 });

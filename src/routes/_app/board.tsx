@@ -5,7 +5,7 @@ import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Github, Linkedin, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth";
 import { useAdminCompany } from "@/lib/admin-company";
 import { companyIdForRole } from "@/lib/admin";
 import { uploadApplicationCv } from "@/lib/apply.functions";
+import { deleteApplication, deleteCandidate } from "@/lib/candidates.functions";
 import { cvError } from "@/lib/apply";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
@@ -184,7 +185,7 @@ function BoardPage() {
       )}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={jobs} defaultJobId={job || ""} companyId={companyId} />
-      <CandidatePanel app={selectedApp} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={requestStageMove} />
+      <CandidatePanel app={selectedApp} candidateApplications={selectedApp ? apps.filter((candidate) => candidate.candidate.id === selectedApp.candidate.id) : []} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={requestStageMove} />
       <Dialog open={!!pendingRejection} onOpenChange={(open) => { if (!open) setPendingRejection(null); }}><DialogContent><DialogHeader><DialogTitle>Reason for rejection</DialogTitle></DialogHeader><div className="space-y-3"><Select value={rejectionPreset} onValueChange={setRejectionPreset}><SelectTrigger aria-label="Rejection reason"><SelectValue /></SelectTrigger><SelectContent>{["Not enough experience", "Not a culture fit", "Candidate withdrew", "Position filled", "Other"].map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select><Textarea value={rejectionText} onChange={(e) => setRejectionText(e.target.value)} placeholder="Optional details" rows={3} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setPendingRejection(null)}>Cancel</Button><Button type="button" onClick={confirmRejection} disabled={move.isPending}>Move to Rejected</Button></DialogFooter></DialogContent></Dialog>
     </div>
   );
@@ -249,11 +250,14 @@ function CardBody({ app, overlay = false }: { app: ApplicationRow; overlay?: boo
   );
 }
 
-function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow | null; open: boolean; onOpenChange: (open: boolean) => void; move: (id: string, stage: Stage) => void }) {
+function CandidatePanel({ app, candidateApplications, open, onOpenChange, move }: { app: ApplicationRow | null; candidateApplications: ApplicationRow[]; open: boolean; onOpenChange: (open: boolean) => void; move: (id: string, stage: Stage) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
   const uploadCv = useServerFn(uploadApplicationCv);
+  const deleteCandidateFn = useServerFn(deleteCandidate);
+  const deleteApplicationFn = useServerFn(deleteApplication);
+  const [confirmDelete, setConfirmDelete] = useState<"all" | "job" | null>(null);
   const eventOptions = applicationEventsQuery(app?.id ?? "");
   const { data: events = [], isLoading: eventsLoading, isError: eventsError } = useQuery({ ...eventOptions, enabled: !!app });
   const upload = useMutation({
@@ -278,12 +282,49 @@ function CandidatePanel({ app, open, onOpenChange, move }: { app: ApplicationRow
     const { error } = await supabase.from("candidates").update({ ...fields, linkedin_url: fields.linkedin_url || null, github_url: fields.github_url || null, notes: fields.notes || null }).eq("id", app.candidate.id);
     if (error) throw error;
   }, onSuccess: () => { void invalidateRelatedQueries(qc, "applications"); setEditing(false); toast.success("Candidate updated"); }, onError: () => toast.error("Could not update the candidate.") });
-  return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto sm:max-w-lg"><SheetHeader><SheetTitle>{app?.candidate.name ?? "Candidate"}</SheetTitle><SheetDescription>Candidate details and application</SheetDescription></SheetHeader>{app && <div className="space-y-6 p-4">
+  const removeCandidate = useMutation({
+    mutationFn: () => {
+      if (!app) throw new Error("No candidate selected.");
+      return deleteCandidateFn({ data: { candidateId: app.candidate.id } });
+    },
+    onSuccess: (result) => {
+      setConfirmDelete(null);
+      onOpenChange(false);
+      void invalidateRelatedQueries(qc, "applications");
+      toast.success(`Candidate deleted from all jobs (${result.applications} ${result.applications === 1 ? "application" : "applications"}, ${result.files} ${result.files === 1 ? "CV file" : "CV files"}).`);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not delete the candidate."),
+  });
+  const removeApplication = useMutation({
+    mutationFn: () => {
+      if (!app) throw new Error("No application selected.");
+      return deleteApplicationFn({ data: { applicationId: app.id } });
+    },
+    onSuccess: (result) => {
+      setConfirmDelete(null);
+      onOpenChange(false);
+      void invalidateRelatedQueries(qc, "applications");
+      toast.success(result.candidateDeleted ? "Application removed and candidate deleted." : "Candidate removed from this job.");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not remove the application."),
+  });
+  const cvCount = candidateApplications.filter((application) => application.cv_path).length;
+  const jobTitles = [...new Set(candidateApplications.map((application) => application.job.title))];
+  const lastApplication = candidateApplications.length === 1;
+  function confirmDeletion() {
+    if (confirmDelete === "all") removeCandidate.mutate();
+    if (confirmDelete === "job") removeApplication.mutate();
+  }
+  const deleting = removeCandidate.isPending || removeApplication.isPending;
+
+  return <><Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto sm:max-w-lg"><SheetHeader><SheetTitle>{app?.candidate.name ?? "Candidate"}</SheetTitle><SheetDescription>Candidate details and application</SheetDescription></SheetHeader>{app && <div className="space-y-6 p-4">
     <section className="space-y-2"><h3 className="text-sm font-semibold">Contact</h3><a className="block text-sm text-primary underline" href={`mailto:${app.candidate.email}`}>{app.candidate.email}</a><div className="flex gap-3 text-sm">{app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">LinkedIn</a>}{app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub</a>}</div><Button variant="outline" size="sm" aria-pressed={editing} className={editing ? "bg-accent text-accent-foreground" : ""} onClick={() => setEditing(!editing)}>Edit</Button></section>
     {editing && <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ name: String(f.get("name")), email: String(f.get("email")), linkedin_url: String(f.get("linkedin_url")), github_url: String(f.get("github_url")), notes: String(f.get("notes")) }); }}><Label>Name<Input name="name" defaultValue={app.candidate.name} required /></Label><Label>Email<Input name="email" type="email" defaultValue={app.candidate.email} required /></Label><Label>LinkedIn URL<Input name="linkedin_url" defaultValue={app.candidate.linkedin_url ?? ""} /></Label><Label>GitHub URL<Input name="github_url" defaultValue={app.candidate.github_url ?? ""} /></Label><Label>Notes<Textarea name="notes" defaultValue={app.candidate.notes ?? ""} rows={3} /></Label><Button className="mt-2" disabled={save.isPending}>Save changes</Button></form>}
-    <section className="space-y-2"><h3 className="text-sm font-semibold">Application</h3><p className="text-sm">{app.job.title}</p><p className="text-xs text-muted-foreground">Applied {new Date(app.created_at).toLocaleDateString()}</p><Select value={app.stage} onValueChange={(v) => move(app.id, v as Stage)}><SelectTrigger aria-label="Move candidate to stage"><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select></section>
+    <section className="space-y-2"><h3 className="text-sm font-semibold">Application</h3><p className="text-sm">{app.job.title}</p><p className="text-xs text-muted-foreground">Applied {new Date(app.created_at).toLocaleDateString()}</p><Select value={app.stage} onValueChange={(v) => move(app.id, v as Stage)}><SelectTrigger aria-label="Move candidate to stage"><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select><Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete("job")}><Trash2 className="size-4" />Remove from this job</Button></section>
     <section className="space-y-2"><h3 className="text-sm font-semibold">CV</h3><div className="flex items-center gap-2">{app.cv_path && <Button variant="outline" size="sm" onClick={async () => { try { window.open(await getCvUrl(app.cv_path!), "_blank", "noopener,noreferrer"); } catch { toast.error("Could not open the CV."); } }}>Download CV</Button>}<input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} /><Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{upload.isPending ? "Uploading…" : app.cv_path ? "Replace CV" : "Upload CV"}</Button></div></section>
     {app.stage === "rejected" && app.rejection_reason && <section className="border-t pt-4"><h3 className="text-sm font-semibold">Rejection reason</h3><p className="text-sm text-muted-foreground">{app.rejection_reason}</p></section>}
     <section className="border-t pt-4"><h3 className="text-sm font-semibold">Notes</h3><p className="text-sm text-muted-foreground">{app.candidate.notes || "No notes yet."}</p></section><section className="border-t pt-4"><h3 className="text-sm font-semibold">Activity</h3>{eventsLoading ? <p className="text-sm text-muted-foreground">Loading activity…</p> : eventsError ? <p className="text-sm text-muted-foreground">Could not load activity.</p> : events.length ? <ol className="space-y-3">{events.map((event) => <li key={event.id} className="border-l-2 pl-3"><p className="text-sm">{eventDescription(event)}</p><p className="text-xs text-muted-foreground">{eventActor(event)} · <time title={new Date(event.created_at).toLocaleString()}>{relativeTime(event.created_at)}</time></p>{(event.to_stage === "rejected" || event.event_type.toLowerCase().includes("reject")) && event.detail && <p className="mt-1 text-xs text-muted-foreground">Reason: {event.detail}</p>}</li>)}</ol> : <p className="text-sm text-muted-foreground">No activity yet.</p>}</section><section className="border-t pt-4"><h3 className="text-sm font-semibold">AI assessment</h3><p className="text-sm text-muted-foreground">Assessment coming later.</p></section>
-  </div>}</SheetContent></Sheet>;
+    <section className="rounded-lg border border-destructive/40 bg-destructive/5 p-4"><h3 className="font-semibold text-destructive">Danger zone</h3><p className="mt-1 text-sm text-muted-foreground">Permanently remove this candidate and every application, note, event, and CV file across all jobs.</p><Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirmDelete("all")}><Trash2 className="size-4" />Delete candidate from all jobs</Button></section>
+  </div>}</SheetContent></Sheet>
+  <Dialog open={confirmDelete !== null} onOpenChange={(isOpen) => { if (!isOpen && !deleting) setConfirmDelete(null); }}><DialogContent><DialogHeader><DialogTitle>{confirmDelete === "all" ? `Delete ${app?.candidate.name ?? "candidate"} from all jobs?` : `Remove ${app?.candidate.name ?? "candidate"} from ${app?.job.title ?? "this job"}?`}</DialogTitle></DialogHeader><div className="space-y-2 text-sm text-muted-foreground">{confirmDelete === "all" ? <><p>This permanently deletes the candidate, their notes, and all related data across {candidateApplications.length} {candidateApplications.length === 1 ? "application" : "applications"}, including {cvCount} attached {cvCount === 1 ? "CV file" : "CV files"}.</p><p>Affected jobs: {jobTitles.length ? jobTitles.join(", ") : "None"}.</p></> : lastApplication ? <p>This is their only application, so the candidate will be deleted too, including their notes and all related data.</p> : <p>This permanently removes this application and its CV file. The candidate and their other applications will remain.</p>}<p>This action cannot be undone.</p></div><DialogFooter><Button type="button" variant="outline" disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</Button><Button type="button" variant="destructive" disabled={deleting} onClick={confirmDeletion}>{deleting ? "Deleting…" : confirmDelete === "all" ? "Delete from all jobs" : "Remove from this job"}</Button></DialogFooter></DialogContent></Dialog></>;
 }

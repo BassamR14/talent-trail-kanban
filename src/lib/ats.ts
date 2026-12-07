@@ -30,6 +30,14 @@ const INVALIDATION_DEPS = {
   ],
   users: [queryKeys.adminUsers, queryKeys.companies],
   companies: [queryKeys.companies],
+  adminDeletion: [
+    queryKeys.companies,
+    queryKeys.adminUsers,
+    queryKeys.jobs(),
+    queryKeys.applications(),
+    queryKeys.applicationEvents(),
+    queryKeys.recentApplicationEvents(),
+  ],
 } as const;
 
 export type InvalidationScope = keyof typeof INVALIDATION_DEPS;
@@ -293,7 +301,7 @@ export function eventDescription(event: ApplicationEventRow) {
 }
 
 export function eventActor(event: ApplicationEventRow) {
-  if (!event.actor_id) return "Applicant";
+  if (!event.actor_role) return "Applicant";
   const name = event.actor_name?.trim() || "Team member";
   return event.actor_role === "admin" ? `${name} (admin)` : name;
 }

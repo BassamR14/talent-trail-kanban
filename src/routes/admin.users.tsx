@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Pencil, Plus, Save } from "lucide-react";
+import { Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createUserSchema, filterUsers, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
@@ -9,6 +10,7 @@ import { invalidateRelatedQueries, queryKeys } from "@/lib/ats";
 import { useAdminCompany } from "@/lib/admin-company";
 import { useAuth } from "@/lib/auth";
 import { createUser } from "@/lib/users.functions";
+import { deleteUser } from "@/lib/admin-deletion.functions";
 import { cn } from "@/lib/utils";
 import { UsersFilterBar, type RoleFilter } from "@/components/ats/UsersFilterBar";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const headMeta = [
   { title: "Users — Hirebase Admin" },
@@ -56,8 +60,10 @@ function UsersPage() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [companyFilter, setCompanyFilter] = useState("all");
+  const [userToDelete, setUserToDelete] = useState<UserRow | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
+  const deleteUserFn = useServerFn(deleteUser);
   const isEditingSelf = Boolean(editingId && profile?.id === editingId);
   const usersQuery = useQuery({
     queryKey: queryKeys.adminUsers,
@@ -101,6 +107,17 @@ function UsersPage() {
     },
     onError: (cause, payload) =>
       setError(cause instanceof Error ? cause.message : payload.mode === "edit" ? "Could not update the user." : "Could not create the user."),
+  });
+
+  const remove = useMutation({
+    mutationFn: (user: UserRow) => deleteUserFn({ data: { userId: user.id } }),
+    onSuccess: (_result, user) => {
+      setUserToDelete(null);
+      if (editingId === user.id) cancelEdit();
+      void invalidateRelatedQueries(qc, "adminDeletion");
+      toast.success("User deleted");
+    },
+    onError: (cause) => toast.error(cause instanceof Error ? cause.message : "Could not delete the user."),
   });
 
   function startEdit(user: UserRow) {
@@ -243,6 +260,16 @@ function UsersPage() {
                   <TableCell>{user.role === "admin" ? "—" : user.company?.name ?? "Unassigned"}</TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <Button variant="ghost" size="sm" onClick={() => startEdit(user)}><Pencil className="size-3.5" /> Edit</Button>
+                    {profile?.id === user.id ? (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild><span tabIndex={0}><Button variant="ghost" size="sm" disabled aria-label="Delete signed-in admin"><Trash2 className="size-3.5" /> Delete</Button></span></TooltipTrigger>
+                          <TooltipContent>You cannot delete the admin account you are signed in with.</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setUserToDelete(user)}><Trash2 className="size-3.5" /> Delete</Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))
@@ -250,6 +277,20 @@ function UsersPage() {
           </TableBody>
         </Table>
       </div>
+      <Dialog open={userToDelete !== null} onOpenChange={(open) => { if (!open && !remove.isPending) setUserToDelete(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete {userToDelete?.full_name || userToDelete?.email || "user"}?</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p><span className="font-medium text-foreground">Email:</span> {userToDelete?.email ?? "Unknown"}</p>
+            <p><span className="font-medium text-foreground">Company:</span> {userToDelete?.role === "admin" ? "Admin" : userToDelete?.company?.name ?? "Unassigned"}</p>
+            <p>They will no longer be able to log in; their past activity remains in timelines.</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => setUserToDelete(null)}>Cancel</Button>
+            <Button type="button" variant="destructive" disabled={remove.isPending || !userToDelete} onClick={() => userToDelete && remove.mutate(userToDelete)}>{remove.isPending ? "Deleting…" : "Delete user"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
