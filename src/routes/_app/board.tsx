@@ -5,7 +5,7 @@ import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,7 +80,6 @@ function BoardPage() {
   const appsResult = useQuery(applicationOptions);
   const apps = useMemo(() => appsResult.data ?? [], [appsResult.data]);
   const [addOpen, setAddOpen] = useState(false);
-  const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [pendingRejection, setPendingRejection] = useState<{ id: string } | null>(null);
@@ -90,7 +89,7 @@ function BoardPage() {
   const [rejectionText, setRejectionText] = useState("");
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   );
 
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
@@ -215,18 +214,14 @@ function BoardPage() {
       >
         <DndContext
           sensors={sensors}
-          autoScroll={{ layoutShiftCompensation: false, canScroll: (el) => el.scrollHeight > el.clientHeight }}
+          autoScroll={{ layoutShiftCompensation: false, canScroll: (el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth }}
           onDragStart={onDragStart}
           onDragCancel={() => setActiveId(null)}
           onDragEnd={onDragEnd}
         >
-          <div className="flex h-[calc(100dvh-13rem)] min-h-80 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-[7.5vw] pb-2 lg:h-auto lg:min-h-0 lg:snap-none lg:overflow-x-visible lg:px-0">
+          <div className={cn("flex h-[calc(100dvh-13rem)] min-h-80 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-[7.5vw] pb-2 lg:h-auto lg:min-h-0 lg:snap-none lg:overflow-x-visible lg:px-0", activeId && "snap-none")}>
             {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} movingIds={movingIds} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />)}
-            {rejectedOpen ? (
-              <Column stage="rejected" items={byStage.rejected} movingIds={movingIds} onCollapse={() => setRejectedOpen(false)} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
-            ) : (
-              <CollapsedRejected count={byStage.rejected.length} onExpand={() => setRejectedOpen(true)} />
-            )}
+            <Column stage="rejected" items={byStage.rejected} movingIds={movingIds} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
           </div>
           <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
@@ -238,31 +233,18 @@ function BoardPage() {
     </div>
   );
 }
-function Column({ stage, items, movingIds, onCollapse, onOpen }: { stage: Stage; items: ApplicationRow[]; movingIds: Set<string>; onCollapse?: () => void; onOpen: (id: string) => void }) {
+function Column({ stage, items, movingIds, onOpen }: { stage: Stage; items: ApplicationRow[]; movingIds: Set<string>; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
     <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex h-full w-[85vw] max-w-[32rem] shrink-0 snap-center flex-col rounded-lg border bg-muted/60 transition-colors lg:h-auto lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
       <header className="sticky top-0 z-10 flex items-center gap-2 rounded-t-lg bg-muted/95 px-3 py-2 backdrop-blur lg:static">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{STAGE_LABELS[stage]}</h2>
         <span className="rounded-full bg-background px-1.5 text-xs font-medium text-muted-foreground">{items.length}</span>
-        {onCollapse && (
-          <Button variant="ghost" size="icon" className="ml-auto size-6" onClick={onCollapse} aria-label="Collapse Rejected"><ChevronRight className="size-4" /></Button>
-        )}
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 lg:min-h-32 lg:overflow-visible">
         {items.map((a) => <Card key={a.id} app={a} onOpen={onOpen} movePending={movingIds.has(a.id)} />)}
       </div>
     </section>
-  );
-}
-
-function CollapsedRejected({ count, onExpand }: { count: number; onExpand: () => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: "rejected" });
-  return (
-    <button ref={setNodeRef} onClick={onExpand} aria-label="Expand Rejected" className={cn("flex w-10 shrink-0 flex-col items-center gap-2 rounded-lg border bg-muted/60 py-2 text-muted-foreground hover:text-foreground", isOver && "border-destructive bg-destructive/10")}>
-      <ChevronLeft className="size-4" />
-      <span className="text-xs font-semibold uppercase tracking-wide [writing-mode:vertical-rl]">Rejected · {count}</span>
-    </button>
   );
 }
 
@@ -278,7 +260,7 @@ function Card({ app, onOpen, movePending }: { app: ApplicationRow; onOpen: (id: 
       onPointerDown={(e) => { clickStarted.current = { x: e.clientX, y: e.clientY }; listeners?.["onPointerDown"]?.(e); }}
       onPointerUp={(e) => { const p = clickStarted.current; clickStarted.current = null; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) onOpen(app.id); }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(app.id); } }}
-      className={cn("cursor-pointer rounded-md border bg-card p-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isDragging && "opacity-40", movePending && "cursor-wait opacity-70")}
+      className={cn("cursor-pointer touch-manipulation rounded-md border bg-card p-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isDragging && "opacity-40", movePending && "cursor-wait opacity-70")}
     >
       <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{app.candidate.name}</p><p className="truncate text-xs text-primary">{app.job.title}</p></div><div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">{app.cv_path && <Paperclip aria-label="CV attached" className="size-3.5" />}{app.candidate.linkedin_url && <Linkedin aria-label="LinkedIn profile" className="size-3.5" />}{app.candidate.github_url && <Github aria-label="GitHub profile" className="size-3.5" />}</div></div>
       <div className="mt-1 flex items-center justify-between gap-2">{app.stage !== "hired" && app.stage !== "rejected" ? <span className={cn("inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-medium", daysInStage(app.stage_changed_at) >= 30 ? "bg-destructive/10 text-destructive" : daysInStage(app.stage_changed_at) >= 14 ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "bg-muted text-muted-foreground")}>{daysInStage(app.stage_changed_at)}d</span> : <span />}{movePending && <span role="status" className="text-[10px] text-muted-foreground">Saving…</span>}</div>
