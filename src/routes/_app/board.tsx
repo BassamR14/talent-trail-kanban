@@ -5,7 +5,7 @@ import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,6 +80,7 @@ function BoardPage() {
   const appsResult = useQuery(applicationOptions);
   const apps = useMemo(() => appsResult.data ?? [], [appsResult.data]);
   const [addOpen, setAddOpen] = useState(false);
+  const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [pendingRejection, setPendingRejection] = useState<{ id: string } | null>(null);
@@ -221,7 +222,7 @@ function BoardPage() {
         >
           <div className={cn("flex h-[calc(100dvh-13rem)] min-h-80 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-[7.5vw] pb-2 lg:h-auto lg:min-h-0 lg:snap-none lg:overflow-x-visible lg:px-0", activeId && "snap-none")}>
             {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} movingIds={movingIds} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />)}
-            <Column stage="rejected" items={byStage.rejected} movingIds={movingIds} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
+            <Column stage="rejected" items={byStage.rejected} movingIds={movingIds} collapsed={!rejectedOpen} onToggleCollapsed={() => setRejectedOpen((open) => !open)} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
           </div>
           <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
@@ -233,15 +234,17 @@ function BoardPage() {
     </div>
   );
 }
-function Column({ stage, items, movingIds, onOpen }: { stage: Stage; items: ApplicationRow[]; movingIds: Set<string>; onOpen: (id: string) => void }) {
+function Column({ stage, items, movingIds, collapsed = false, onToggleCollapsed, onOpen }: { stage: Stage; items: ApplicationRow[]; movingIds: Set<string>; collapsed?: boolean; onToggleCollapsed?: () => void; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
-    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex h-full w-[85vw] max-w-[32rem] shrink-0 snap-center flex-col rounded-lg border bg-muted/60 transition-colors lg:h-auto lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
-      <header className="sticky top-0 z-10 flex items-center gap-2 rounded-t-lg bg-muted/95 px-3 py-2 backdrop-blur lg:static">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{STAGE_LABELS[stage]}</h2>
-        <span className="rounded-full bg-background px-1.5 text-xs font-medium text-muted-foreground">{items.length}</span>
+    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex h-full w-[85vw] max-w-[32rem] shrink-0 snap-center flex-col rounded-lg border bg-muted/60 transition-colors lg:h-auto lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1", collapsed && "lg:w-10 lg:flex-none lg:overflow-hidden", isOver && "border-primary bg-accent")}>
+      <header className={cn("sticky top-0 z-10 flex items-center gap-2 rounded-t-lg bg-muted/95 px-3 py-2 backdrop-blur lg:static", collapsed && "lg:flex-col lg:px-1")}>
+        <h2 className={cn("text-xs font-semibold uppercase tracking-wide text-muted-foreground", collapsed && "lg:hidden")}>{STAGE_LABELS[stage]}</h2>
+        <span className={cn("rounded-full bg-background px-1.5 text-xs font-medium text-muted-foreground", collapsed && "lg:hidden")}>{items.length}</span>
+        {collapsed && <span className="hidden text-xs font-semibold uppercase tracking-wide text-muted-foreground [writing-mode:vertical-rl] lg:block">{STAGE_LABELS[stage]} · {items.length}</span>}
+        {onToggleCollapsed && <Button variant="ghost" size="icon" className={cn("ml-auto hidden size-6 lg:flex", collapsed && "lg:ml-0")} onClick={onToggleCollapsed} aria-label={collapsed ? "Expand Rejected" : "Collapse Rejected"}>{collapsed ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</Button>}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 lg:min-h-32 lg:overflow-visible">
+      <div className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 lg:min-h-32 lg:overflow-visible", collapsed && "lg:hidden")}>
         {items.map((a) => <Card key={a.id} app={a} onOpen={onOpen} movePending={movingIds.has(a.id)} />)}
       </div>
     </section>
