@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RequiredLabel } from "@/components/ats/RequiredLabel";
 
 const url = z.union([z.literal(""), z.string().trim().url("Enter a full URL (https://…)").max(500)]);
 const schema = z.object({
@@ -27,7 +28,7 @@ type Values = z.infer<typeof schema>;
 
 export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, companyId }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; defaultJobId?: string; companyId: string | undefined }) {
   const qc = useQueryClient();
-  const openJobs = jobs.filter((job) => job.status === "open");
+  const openJobs = useMemo(() => jobs.filter((job) => job.status === "open"), [jobs]);
   const uploadCv = useServerFn(uploadApplicationCv);
   const fileInput = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
@@ -42,7 +43,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
       setCv(null);
       if (fileInput.current) fileInput.current.value = "";
     }
-  }, [open, defaultJobId, jobs]);
+  }, [open, defaultJobId, openJobs]);
 
   const save = useMutation({
     mutationFn: async ({ values: { job_id, ...c }, cv }: { values: Values; cv: File | null }) => {
@@ -122,15 +123,15 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
         <DialogHeader><DialogTitle>Add candidate</DialogTitle></DialogHeader>
         <form onSubmit={onSubmit} className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Job</Label>
+            <RequiredLabel id="add-job-label">Job</RequiredLabel>
             <Select value={values.job_id} onValueChange={(v) => setValues((s) => ({ ...s, job_id: v }))}>
-              <SelectTrigger aria-label="Job"><SelectValue placeholder="Choose a job" /></SelectTrigger>
+              <SelectTrigger aria-labelledby="add-job-label" aria-required="true"><SelectValue placeholder="Choose a job" /></SelectTrigger>
               <SelectContent>{openJobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label htmlFor="c-name">Name</Label><Input id="c-name" value={values.name} onChange={set("name")} /></div>
-            <div className="space-y-1.5"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={values.email} onChange={set("email")} /></div>
+            <div className="space-y-1.5"><RequiredLabel htmlFor="c-name">Name</RequiredLabel><Input id="c-name" aria-required="true" value={values.name} onChange={set("name")} /></div>
+            <div className="space-y-1.5"><RequiredLabel htmlFor="c-email">Email</RequiredLabel><Input id="c-email" aria-required="true" type="email" value={values.email} onChange={set("email")} /></div>
             <div className="space-y-1.5"><Label htmlFor="c-li">LinkedIn URL</Label><Input id="c-li" value={values.linkedin_url} onChange={set("linkedin_url")} placeholder="https://linkedin.com/in/…" /></div>
             <div className="space-y-1.5"><Label htmlFor="c-gh">GitHub URL</Label><Input id="c-gh" value={values.github_url} onChange={set("github_url")} placeholder="https://github.com/…" /></div>
           </div>
@@ -139,7 +140,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={save.isPending}>{save.isPending ? "Adding…" : "Add candidate"}</Button>
+            <Button type="submit" variant="default" disabled={save.isPending}>{save.isPending ? "Adding…" : "Add candidate"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

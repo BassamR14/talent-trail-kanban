@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RequiredLabel } from "@/components/ats/RequiredLabel";
 
 const jobQuery = (slug: string) => ({
   queryKey: ["public-job", slug] as const,
@@ -166,11 +167,11 @@ function ApplyPage() {
         ) : (
           <form onSubmit={onSubmit} noValidate className="space-y-4">
             <h2 className="text-base font-semibold">Apply for this job</h2>
-            <Field id="full_name" label="Full name" error={errors.full_name}>
-              <Input id="full_name" name="full_name" autoComplete="name" maxLength={100} />
+            <Field id="full_name" label="Full name" required error={errors.full_name}>
+              <Input id="full_name" name="full_name" aria-required="true" autoComplete="name" maxLength={100} />
             </Field>
-            <Field id="email" label="Email" error={errors.email}>
-              <Input id="email" name="email" type="email" autoComplete="email" maxLength={255} />
+            <Field id="email" label="Email" required error={errors.email}>
+              <Input id="email" name="email" aria-required="true" type="email" autoComplete="email" maxLength={255} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="linkedin_url" label="LinkedIn URL (optional)" error={errors.linkedin_url}>
@@ -205,10 +206,10 @@ function ApplyPage() {
             </div>
             <div className="space-y-1">
               <div className="flex items-start gap-2">
-                <Checkbox id="consent" name="consent" className="mt-0.5" />
-                <Label htmlFor="consent" className="text-sm font-normal leading-snug">
+                <Checkbox id="consent" name="consent" aria-required="true" className="mt-0.5" />
+                <RequiredLabel htmlFor="consent" className="text-sm font-normal leading-snug">
                   I agree that {job.company_name} may store my details to evaluate my application.
-                </Label>
+                </RequiredLabel>
               </div>
               {errors.consent && <p className="text-xs text-destructive">{errors.consent}</p>}
             </div>
@@ -233,17 +234,19 @@ function ApplyPage() {
 function Field({
   id,
   label,
+  required = false,
   error,
   children,
 }: {
   id: string;
   label: string;
+  required?: boolean;
   error?: string | undefined;
   children: React.ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      {required ? <RequiredLabel htmlFor={id}>{label}</RequiredLabel> : <Label htmlFor={id}>{label}</Label>}
       {children}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

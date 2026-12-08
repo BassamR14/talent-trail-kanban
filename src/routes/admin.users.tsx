@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { QueryState } from "@/components/ats/QueryState";
+import { RequiredLabel } from "@/components/ats/RequiredLabel";
 
 const headMeta = [
   { title: "Users — Hirebase Admin" },
@@ -178,13 +179,14 @@ function UsersPage() {
       </div>
       <form ref={formRef} onSubmit={submit} className="space-y-4 rounded-lg border bg-card p-4">
         <div className={cn("grid gap-3", editingId ? "md:grid-cols-2" : "md:grid-cols-3")}>
-          <div className="flex items-center gap-2"><Label htmlFor="user-email" className="shrink-0">Email</Label><Input id="user-email" type="email" className="min-w-0 flex-1" disabled={Boolean(editingId)} value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} /></div>
-          <div className="flex items-center gap-2"><Label htmlFor="user-name" className="shrink-0">Full name</Label><Input id="user-name" className="min-w-0 flex-1" value={values.full_name} onChange={(e) => setValues({ ...values, full_name: e.target.value })} /></div>
+          <div className="flex items-center gap-2">{editingId ? <Label htmlFor="user-email" className="shrink-0">Email</Label> : <RequiredLabel htmlFor="user-email" className="shrink-0">Email</RequiredLabel>}<Input id="user-email" aria-required={!editingId} type="email" className="min-w-0 flex-1" disabled={Boolean(editingId)} value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} /></div>
+          <div className="flex items-center gap-2"><RequiredLabel htmlFor="user-name" className="shrink-0">Full name</RequiredLabel><Input id="user-name" aria-required="true" className="min-w-0 flex-1" value={values.full_name} onChange={(e) => setValues({ ...values, full_name: e.target.value })} /></div>
           {!editingId && (
             <div className="flex items-center gap-2">
-              <Label htmlFor="user-password" className="shrink-0">Temporary password</Label>
+              <RequiredLabel htmlFor="user-password" className="shrink-0">Temporary password</RequiredLabel>
               <Input
                 id="user-password"
+                aria-required="true"
                 type="password"
                 autoComplete="new-password"
                 className="min-w-0 flex-1"
@@ -196,8 +198,10 @@ function UsersPage() {
         </div>
         <div className="flex flex-wrap items-center gap-5">
           <div className="flex items-center gap-3">
-            <Label className="shrink-0">Role</Label>
+            <RequiredLabel id="user-role-label" className="shrink-0">Role</RequiredLabel>
             <RadioGroup
+              aria-required="true"
+              aria-labelledby="user-role-label"
               className="flex gap-4"
               disabled={isEditingSelf}
               value={values.role}
@@ -213,15 +217,15 @@ function UsersPage() {
           </div>
           {values.role === "customer" && (
             <div className="flex items-center gap-2">
-              <Label className="shrink-0">Company</Label>
+              <RequiredLabel id="user-company-label" className="shrink-0">Company</RequiredLabel>
               <Select value={values.company_id} onValueChange={(company_id) => setValues({ ...values, company_id })} required>
-                <SelectTrigger aria-label="Company" className="min-w-48"><SelectValue placeholder="Choose a company" /></SelectTrigger>
+                <SelectTrigger aria-labelledby="user-company-label" aria-required="true" className="min-w-48"><SelectValue placeholder="Choose a company" /></SelectTrigger>
                 <SelectContent>{companies.map((company) => <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Button type="submit" disabled={save.isPending}>
+            <Button type="submit" variant="default" disabled={save.isPending}>
               {editingId ? (
                 <><Save className="size-4" />{save.isPending ? "Saving…" : "Save changes"}</>
               ) : (

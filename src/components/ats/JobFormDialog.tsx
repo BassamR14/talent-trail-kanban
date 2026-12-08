@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RequiredLabel } from "@/components/ats/RequiredLabel";
 
 const schema = z.object({
   title: z.string().trim().min(1, "Title is required").max(150),
@@ -61,7 +62,7 @@ export function JobFormDialog({ open, onOpenChange, job, companyId }: { open: bo
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>{job ? "Edit job" : "New job"}</DialogTitle></DialogHeader>
         <form onSubmit={onSubmit} className="space-y-3">
-          <div className="space-y-1.5"><Label htmlFor="title">Title</Label><Input id="title" value={values.title} onChange={set("title")} /></div>
+          <div className="space-y-1.5"><RequiredLabel htmlFor="title">Title</RequiredLabel><Input id="title" aria-required="true" value={values.title} onChange={set("title")} /></div>
           <div className="space-y-1.5"><Label htmlFor="description">Description</Label><Textarea id="description" rows={5} value={values.description} onChange={set("description")} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor="contact_name">Contact name</Label><Input id="contact_name" value={values.contact_name} onChange={set("contact_name")} /></div>
@@ -77,7 +78,7 @@ export function JobFormDialog({ open, onOpenChange, job, companyId }: { open: bo
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>
+            <Button type="submit" variant="default" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
