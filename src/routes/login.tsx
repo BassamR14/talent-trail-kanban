@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Briefcase } from "lucide-react";
+import { Briefcase, LoaderCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProfile, homeForRole, useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -28,22 +28,36 @@ function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && session) navigate({ to: homeForRole(profile?.role), replace: true });
+    if (!loading && session) {
+      void navigate({ to: homeForRole(profile?.role), replace: true }).catch((cause) => {
+        console.error("Could not redirect the signed-in user", cause);
+        setError("Your session is active, but we couldn't open your workspace. Please retry.");
+      });
+    }
   }, [loading, session, profile, navigate]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error || !data.user) {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error || !data.user) {
+        setBusy(false);
+        setError("Incorrect email or password.");
+        return;
+      }
+      const p = await fetchProfile(data.user.id);
+      if (!p) throw new Error("Could not load your profile");
+      await navigate({ to: homeForRole(p.role), replace: true });
+    } catch (cause) {
+      console.error("Sign-in succeeded but the workspace could not be loaded", cause);
       setBusy(false);
-      setError("Incorrect email or password.");
-      return;
+      setError("We couldn't load your workspace. Please try signing in again.");
     }
-    const p = await fetchProfile(data.user.id);
-    navigate({ to: homeForRole(p?.role), replace: true });
   }
+
+  if (loading || (session && !error)) return <div className="flex min-h-screen items-center justify-center bg-muted" role="status" aria-label="Checking your session"><LoaderCircle className="size-6 animate-spin text-muted-foreground" /></div>;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted px-4">

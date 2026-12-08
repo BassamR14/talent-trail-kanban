@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { QueryState } from "@/components/ats/QueryState";
 
 const headMeta = [
   { title: "Users — Hirebase Admin" },
@@ -243,15 +244,20 @@ function UsersPage() {
         onCompanyFilterChange={setCompanyFilter}
         companies={companies}
       />
+      <QueryState
+        label="users"
+        loading={usersQuery.isLoading}
+        error={usersQuery.error}
+        onRetry={() => void usersQuery.refetch()}
+        empty={visibleUsers.length === 0}
+        emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">{(usersQuery.data?.length ?? 0) === 0 ? "No users yet." : "No matching users."}</div>}
+        loadingState={<div className="space-y-3 rounded-lg border bg-card p-4">{[1, 2, 3].map((row) => <div key={row} className="flex gap-3"><div className="h-6 flex-1 animate-pulse rounded bg-primary/10" /><div className="h-6 w-28 animate-pulse rounded bg-primary/10" /></div>)}</div>}
+      >
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow></TableHeader>
           <TableBody>
-            {usersQuery.isLoading ? (
-              <TableRow><TableCell colSpan={5} className="text-muted-foreground">Loading…</TableCell></TableRow>
-            ) : visibleUsers.length === 0 ? (
-              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{(usersQuery.data?.length ?? 0) === 0 ? "No users yet." : "No matching users."}</TableCell></TableRow>
-            ) : (
+            {
               visibleUsers.map((user) => (
                 <TableRow key={user.id} className={cn(editingId === user.id && "bg-muted/50")}>
                   <TableCell className="font-medium">{user.full_name || "—"}</TableCell>
@@ -273,10 +279,11 @@ function UsersPage() {
                   </TableCell>
                 </TableRow>
               ))
-            )}
+            }
           </TableBody>
         </Table>
       </div>
+      </QueryState>
       <Dialog open={userToDelete !== null} onOpenChange={(open) => { if (!open && !remove.isPending) setUserToDelete(null); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Delete {userToDelete?.full_name || userToDelete?.email || "user"}?</DialogTitle></DialogHeader>

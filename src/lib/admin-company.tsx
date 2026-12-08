@@ -8,6 +8,8 @@ export const ADMIN_COMPANY_STORAGE_KEY = "hirebase.admin.companyId";
 type AdminCompanyState = {
   companies: Company[];
   companiesLoading: boolean;
+  companiesError: unknown;
+  retryCompanies: () => void;
   selectedCompany: Company | null;
   selectedCompanyId: string | null;
   selectionReady: boolean;
@@ -18,6 +20,8 @@ type AdminCompanyState = {
 const AdminCompanyContext = createContext<AdminCompanyState>({
   companies: [],
   companiesLoading: false,
+  companiesError: null,
+  retryCompanies: () => {},
   selectedCompany: null,
   selectedCompanyId: null,
   selectionReady: false,
@@ -30,7 +34,7 @@ export function AdminCompanyProvider({ children }: { children: ReactNode }) {
   const isAdmin = profile?.role === "admin";
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [selectionReady, setSelectionReady] = useState(false);
-  const { data: companies = [], isLoading: companiesLoading, isError: companiesError } = useQuery({
+  const { data: companies = [], isLoading: companiesLoading, error: companiesError, refetch } = useQuery({
     ...companiesQuery,
     enabled: isAdmin,
   });
@@ -74,6 +78,8 @@ export function AdminCompanyProvider({ children }: { children: ReactNode }) {
       value={{
         companies,
         companiesLoading,
+        companiesError,
+        retryCompanies: () => { void refetch(); },
         selectedCompany,
         selectedCompanyId,
         selectionReady,

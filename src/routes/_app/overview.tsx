@@ -20,6 +20,7 @@ import { useAdminCompany } from "@/lib/admin-company";
 import { companyIdForRole } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueryState } from "@/components/ats/QueryState";
 
 export const Route = createFileRoute("/_app/overview")({
   ssr: false,
@@ -46,7 +47,7 @@ function OverviewPage() {
   const [showAllStale, setShowAllStale] = useState(false);
 
   if (platformMode)
-    return <PlatformOverview summary={platform.data} loading={platform.isLoading} />;
+    return <PlatformOverview summary={platform.data} loading={platform.isLoading} error={platform.error} retry={() => void platform.refetch()} />;
   const jobs = jobsResult.data ?? [];
   const apps = applicationsResult.data ?? [];
   const loading = jobsResult.isLoading || applicationsResult.isLoading;
@@ -54,9 +55,15 @@ function OverviewPage() {
   const stale = getStaleApplications(apps);
   const openJobs = jobs.filter((job) => job.status === "open");
 
-  if (loading) return <OverviewSkeleton />;
-  if (jobs.length === 0)
-    return (
+  return (
+    <QueryState
+      label="hiring overview"
+      loading={loading}
+      error={jobsResult.error ?? applicationsResult.error}
+      onRetry={() => { void jobsResult.refetch(); void applicationsResult.refetch(); }}
+      loadingState={<OverviewSkeleton />}
+    >
+    {jobs.length === 0 ? (
       <div className="mx-auto max-w-xl rounded-xl border bg-card p-8 text-center">
         <BriefcaseBusiness className="mx-auto mb-3 size-8 text-primary" />
         <h1 className="text-xl font-semibold">Your hiring starts here</h1>
@@ -67,9 +74,7 @@ function OverviewPage() {
           <Link to="/jobs">Create your first job</Link>
         </Button>
       </div>
-    );
-
-  return (
+    ) : (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
@@ -159,16 +164,23 @@ function OverviewPage() {
           )}
         </Panel>
         <Panel title="Recent activity">
-          <div>
-            {activity.isLoading ? (
+          <QueryState
+            label="recent activity"
+            loading={activity.isLoading}
+            error={activity.error}
+            onRetry={() => void activity.refetch()}
+            empty={activity.data?.length === 0}
+            emptyState={<p className="text-sm text-muted-foreground">No recent activity yet.</p>}
+            loadingState={(
               <div className="space-y-3">
                 <Skeleton className="h-10" />
                 <Skeleton className="h-10" />
                 <Skeleton className="h-10" />
               </div>
-            ) : activity.data?.length ? (
+            )}
+          >
               <ol className="space-y-3">
-                {activity.data.map((event) => (
+                {(activity.data ?? []).map((event) => (
                   <li key={event.id} className="border-l-2 pl-3">
                     <p className="text-sm">
                       {eventDescription(event)} ·{" "}
@@ -185,10 +197,7 @@ function OverviewPage() {
                   </li>
                 ))}
               </ol>
-            ) : (
-              <p className="text-sm text-muted-foreground">No recent activity yet.</p>
-            )}
-          </div>
+          </QueryState>
         </Panel>
         <Panel
           title="Open jobs"
@@ -224,6 +233,8 @@ function OverviewPage() {
         </Panel>
       </section>
     </div>
+    )}
+    </QueryState>
   );
 }
 
@@ -270,9 +281,13 @@ function Panel({
 function PlatformOverview({
   summary,
   loading,
+  error,
+  retry,
 }: {
   summary: { companies: number; users: number; openJobs: number; candidates: number } | undefined;
   loading: boolean;
+  error: unknown;
+  retry: () => void;
 }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -282,6 +297,7 @@ function PlatformOverview({
           Choose a company in the header to view its hiring overview.
         </p>
       </div>
+      <QueryState label="platform summary" loading={loading} error={error} onRetry={retry} loadingState={<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-24" />)}</div>}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ["Companies", summary?.companies],
@@ -291,14 +307,11 @@ function PlatformOverview({
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-xl border bg-card p-4">
             <p className="text-xs text-muted-foreground">{label}</p>
-            {loading ? (
-              <Skeleton className="mt-2 h-8 w-12" />
-            ) : (
-              <p className="mt-2 text-2xl font-semibold tabular-nums">{value ?? 0}</p>
-            )}
+            <p className="mt-2 text-2xl font-semibold tabular-nums">{value ?? 0}</p>
           </div>
         ))}
       </div>
+      </QueryState>
     </div>
   );
 }

@@ -42,6 +42,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { QueryState } from "@/components/ats/QueryState";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const searchSchema = z.object({
   job: fallback(z.string(), "").default(""),
@@ -72,9 +74,11 @@ function BoardPage() {
   const { selectedCompanyId } = useAdminCompany();
   const companyId = companyIdForRole(profile?.role ?? "customer", selectedCompanyId);
   const applicationOptions = applicationsQuery(companyId);
-  const { data: jobs = [] } = useQuery(jobsQuery(companyId));
+  const jobsResult = useQuery(jobsQuery(companyId));
+  const jobs = jobsResult.data ?? [];
   const openJobs = jobs.filter((candidateJob) => candidateJob.status === "open");
-  const { data: apps = [], isLoading } = useQuery(applicationOptions);
+  const appsResult = useQuery(applicationOptions);
+  const apps = useMemo(() => appsResult.data ?? [], [appsResult.data]);
   const [addOpen, setAddOpen] = useState(false);
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -87,7 +91,7 @@ function BoardPage() {
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
   const activeApp = useMemo(() => (activeId ? apps.find((a) => a.id === activeId) ?? null : null), [apps, activeId]);
   const selectedApp = apps.find((a) => a.id === application) ?? null;
-  const applicationResolved = !application || !isLoading;
+  const applicationResolved = !application || (!appsResult.isLoading && !appsResult.isError);
   const invalidApplication = applicationResolved && !!application && !selectedApp;
   useEffect(() => {
     if (invalidApplication) {
@@ -153,7 +157,7 @@ function BoardPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="mr-auto text-xl font-semibold tracking-tight">Pipeline</h1>
-        <Select value={job || "all"} onValueChange={(v) => navigate({ to: ".", search: (p) => ({ ...p, job: v === "all" ? "" : v }), replace: true })}>
+        <Select value={job || "all"} disabled={jobsResult.isLoading || jobsResult.isError || jobs.length === 0} onValueChange={(v) => navigate({ to: ".", search: (p) => ({ ...p, job: v === "all" ? "" : v }), replace: true })}>
           <SelectTrigger className="h-9 w-56" aria-label="Filter by job"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All jobs</SelectItem>
@@ -164,12 +168,27 @@ function BoardPage() {
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search candidates" placeholder="Search candidate…" className="h-9 w-56 pl-8" value={q} onChange={(e) => navigate({ to: ".", search: (p) => ({ ...p, q: e.target.value }), replace: true })} />
         </div>
-        <Button onClick={() => setAddOpen(true)} disabled={openJobs.length === 0}><Plus className="size-4" /> Add candidate</Button>
+        <Button onClick={() => setAddOpen(true)} disabled={jobsResult.isLoading || jobsResult.isError || openJobs.length === 0}><Plus className="size-4" /> Add candidate</Button>
       </div>
+      <QueryState
+        label="jobs"
+        loading={jobsResult.isLoading}
+        error={jobsResult.error}
+        onRetry={() => void jobsResult.refetch()}
+        loadingState={<p className="text-xs text-muted-foreground" role="status">Loading jobs for the filter and add-candidate form…</p>}
+      >
+        {openJobs.length === 0 && <p className="text-xs text-muted-foreground">There are no open jobs, so adding a candidate is unavailable.</p>}
+      </QueryState>
 
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : (
+      <QueryState
+        label="pipeline candidates"
+        loading={appsResult.isLoading}
+        error={appsResult.error}
+        onRetry={() => void appsResult.refetch()}
+        empty={apps.length === 0}
+        emptyState={<div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">No candidates in the pipeline yet. Add a candidate or share an open job&apos;s application link.</div>}
+        loadingState={<div className="flex gap-3 overflow-hidden pb-2" role="status" aria-label="Loading pipeline">{STAGES.map((stage) => <div key={stage} className="w-64 shrink-0 space-y-3 rounded-lg border bg-muted/40 p-3"><Skeleton className="h-5 w-24" /><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div>)}</div>}
+      >
         <DndContext
           sensors={sensors}
           autoScroll={{ layoutShiftCompensation: false, canScroll: (el) => el.scrollHeight > el.clientHeight }}
@@ -187,9 +206,9 @@ function BoardPage() {
           </div>
           <DragOverlay dropAnimation={null}>{activeApp ? <CardBody app={activeApp} overlay /> : null}</DragOverlay>
         </DndContext>
-      )}
+      </QueryState>
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      <AddCandidateDialog open={addOpen} onOpenChange={setAddOpen} jobs={openJobs} defaultJobId={job || ""} companyId={companyId} />
+      <AddCandidateDialog open={addOpen && !jobsResult.isError && !jobsResult.isLoading} onOpenChange={setAddOpen} jobs={jobsResult.isError ? [] : openJobs} defaultJobId={job || ""} companyId={companyId} />
       <CandidatePanel app={selectedApp} candidateApplications={selectedApp ? apps.filter((candidate) => candidate.candidate.id === selectedApp.candidate.id) : []} open={!!selectedApp} onOpenChange={(open) => { if (!open) void navigate({ to: ".", search: (p) => ({ ...p, application: "" }), replace: true }); }} move={requestStageMove} />
       <Dialog open={!!pendingRejection} onOpenChange={(open) => { if (!open) setPendingRejection(null); }}><DialogContent><DialogHeader><DialogTitle>Reason for rejection</DialogTitle></DialogHeader><div className="space-y-3"><Select value={rejectionPreset} onValueChange={setRejectionPreset}><SelectTrigger aria-label="Rejection reason"><SelectValue /></SelectTrigger><SelectContent>{["Not enough experience", "Not a culture fit", "Candidate withdrew", "Position filled", "Other"].map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select><Textarea value={rejectionText} onChange={(e) => setRejectionText(e.target.value)} placeholder="Optional details" rows={3} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setPendingRejection(null)}>Cancel</Button><Button type="button" onClick={confirmRejection} disabled={move.isPending}>Move to Rejected</Button></DialogFooter></DialogContent></Dialog>
     </div>

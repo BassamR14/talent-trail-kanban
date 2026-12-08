@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { useAdminCompany } from "@/lib/admin-company";
 import { AppShell } from "@/components/ats/AppShell";
+import { LoaderCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
@@ -24,8 +25,9 @@ function CustomerLayout() {
     else if (isAdmin && !selectedCompany && !isOverview) navigate({ to: "/admin/companies", replace: true });
   }, [loading, adminLoading, session, isAdmin, selectedCompany, isOverview, navigate]);
 
-  if (loading || adminLoading || !session || (isAdmin && !selectedCompany && !isOverview)) return <div className="min-h-screen bg-muted/40" />;
-  if (!isAdmin && profile?.role !== "customer") return <div className="min-h-screen bg-muted/40" />;
+  if (loading || adminLoading) return <div className="flex min-h-screen items-center justify-center bg-muted/40" role="status" aria-label="Loading workspace"><LoaderCircle className="size-6 animate-spin text-muted-foreground" /></div>;
+  if (!session || (isAdmin && !selectedCompany && !isOverview)) return <div className="min-h-screen bg-muted/40" />;
+  if (!isAdmin && profile?.role !== "customer") return <div className="flex min-h-screen items-center justify-center bg-muted/40" role="status" aria-label="Loading workspace"><LoaderCircle className="size-6 animate-spin text-muted-foreground" /></div>;
   if (!isAdmin && !profile.company_id)
     return (
       <AppShell nav={false}>

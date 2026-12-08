@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AddCandidateDialog } from "@/components/ats/AddCandidateDialog";
 import { JobFormDialog } from "@/components/ats/JobFormDialog";
 import { toast } from "sonner";
+import { QueryState } from "@/components/ats/QueryState";
 
 export const Route = createFileRoute("/_app/jobs")({
   head: () => ({ meta: [
@@ -29,7 +30,8 @@ function JobsPage() {
   const { profile } = useAuth();
   const { selectedCompanyId } = useAdminCompany();
   const companyId = companyIdForRole(profile?.role ?? "customer", selectedCompanyId);
-  const { data: jobs = [], isLoading } = useQuery(jobsQuery(companyId));
+  const jobsResult = useQuery(jobsQuery(companyId));
+  const jobs = jobsResult.data ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Job | null>(null);
   const [addCandidateJobId, setAddCandidateJobId] = useState<string | null>(null);
@@ -43,17 +45,22 @@ function JobsPage() {
         </div>
         <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" /> New job</Button>
       </div>
+      <QueryState
+        label="jobs"
+        loading={jobsResult.isLoading}
+        error={jobsResult.error}
+        onRetry={() => void jobsResult.refetch()}
+        empty={jobs.length === 0}
+        emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">No jobs yet. Create your first one.</div>}
+        loadingState={<div className="space-y-3 rounded-lg border bg-card p-4"><div className="space-y-3">{[1, 2, 3].map((row) => <div key={row} className="flex gap-3"><div className="h-5 flex-1 animate-pulse rounded bg-primary/10" /><div className="h-5 w-24 animate-pulse rounded bg-primary/10" /></div>)}</div></div>}
+      >
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow><TableHead>Title</TableHead><TableHead>Contact</TableHead><TableHead>Status</TableHead><TableHead>Public link</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading ? (
-              <TableRow><TableCell colSpan={5} className="text-muted-foreground">Loading…</TableCell></TableRow>
-            ) : jobs.length === 0 ? (
-              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No jobs yet. Create your first one.</TableCell></TableRow>
-            ) : (
+            {
               jobs.map((j) => (
                 <TableRow key={j.id}>
                   <TableCell className="font-medium">
@@ -77,10 +84,11 @@ function JobsPage() {
                   </TableCell>
                 </TableRow>
               ))
-            )}
+            }
           </TableBody>
         </Table>
       </div>
+      </QueryState>
       <JobFormDialog open={open} onOpenChange={setOpen} job={editing} companyId={companyId} />
       <AddCandidateDialog
         open={addCandidateJobId !== null}

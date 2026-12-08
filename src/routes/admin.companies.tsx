@@ -17,6 +17,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueryState } from "@/components/ats/QueryState";
 
 const headMeta = [
   { title: "Companies — Hirebase Admin" },
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/admin/companies")({
 });
 
 function CompaniesPage() {
-  const { companies, companiesLoading, selectCompany, selectedCompanyId, clearCompany } = useAdminCompany();
+  const { companies, companiesLoading, companiesError, retryCompanies, selectCompany, selectedCompanyId, clearCompany } = useAdminCompany();
   const [name, setName] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<CompanySort>("newest");
@@ -136,15 +137,20 @@ function CompaniesPage() {
           </RadioGroup>
         </div>
       </div>
+      <QueryState
+        label="companies"
+        loading={companiesLoading}
+        error={companiesError}
+        onRetry={retryCompanies}
+        empty={visibleCompanies.length === 0}
+        emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">{companies.length === 0 ? "No companies yet. Create your first one above." : "No matching companies."}</div>}
+        loadingState={<div className="space-y-3 rounded-lg border bg-card p-4">{[1, 2, 3].map((row) => <Skeleton key={row} className="h-7 w-full" />)}</div>}
+      >
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Users</TableHead><TableHead>Jobs</TableHead><TableHead>Created</TableHead><TableHead className="w-px" /></TableRow></TableHeader>
           <TableBody>
-            {companiesLoading ? (
-              <TableRow><TableCell colSpan={5} className="text-muted-foreground">Loading…</TableCell></TableRow>
-            ) : visibleCompanies.length === 0 ? (
-              <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{companies.length === 0 ? "No companies yet. Create your first one above." : "No matching companies."}</TableCell></TableRow>
-            ) : (
+            {
               visibleCompanies.map((company) => (
                 <TableRow key={company.id}>
                   <TableCell>
@@ -158,10 +164,11 @@ function CompaniesPage() {
                   <TableCell className="text-right"><Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => startCompanyDeletion(company)}><Trash2 className="size-3.5" /> Delete</Button></TableCell>
                 </TableRow>
               ))
-            )}
+            }
           </TableBody>
         </Table>
       </div>
+      </QueryState>
       <Dialog open={companyToDelete !== null} onOpenChange={closeCompanyDeletion}>
         <DialogContent>
           <DialogHeader><DialogTitle>Delete {deletionPreview.data?.companyName ?? companyToDelete?.name ?? "company"}?</DialogTitle></DialogHeader>
