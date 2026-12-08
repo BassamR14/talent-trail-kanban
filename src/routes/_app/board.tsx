@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
-import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Download, Github, Linkedin, LoaderCircle, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
 import { toast } from "sonner";
@@ -88,7 +88,10 @@ function BoardPage() {
   const movingIdsRef = useRef(new Set<string>());
   const [rejectionPreset, setRejectionPreset] = useState("Not enough experience");
   const [rejectionText, setRejectionText] = useState("");
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+  );
 
   const visible = useMemo(() => filterApplications(apps, job, q), [apps, job, q]);
   const activeApp = useMemo(() => (activeId ? apps.find((a) => a.id === activeId) ?? null : null), [apps, activeId]);
@@ -208,7 +211,7 @@ function BoardPage() {
         onRetry={() => void appsResult.refetch()}
         empty={apps.length === 0}
         emptyState={<div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">No candidates in the pipeline yet. Add a candidate or share an open job&apos;s application link.</div>}
-        loadingState={<div className="flex gap-3 overflow-hidden pb-2" role="status" aria-label="Loading pipeline">{STAGES.map((stage) => <div key={stage} className="w-64 shrink-0 space-y-3 rounded-lg border bg-muted/40 p-3"><Skeleton className="h-5 w-24" /><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div>)}</div>}
+        loadingState={<div className="flex h-[calc(100dvh-13rem)] min-h-80 snap-x snap-mandatory gap-3 overflow-x-auto px-[7.5vw] pb-2" role="status" aria-label="Loading pipeline">{STAGES.map((stage) => <div key={stage} className="w-[85vw] max-w-[32rem] shrink-0 snap-center space-y-3 rounded-lg border bg-muted/40 p-3 lg:w-64 lg:max-w-none"><Skeleton className="h-5 w-24" /><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div>)}</div>}
       >
         <DndContext
           sensors={sensors}
@@ -217,7 +220,7 @@ function BoardPage() {
           onDragCancel={() => setActiveId(null)}
           onDragEnd={onDragEnd}
         >
-          <div className="flex gap-3 overflow-x-auto pb-2 lg:overflow-x-visible">
+          <div className="flex h-[calc(100dvh-13rem)] min-h-80 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-[7.5vw] pb-2 lg:h-auto lg:min-h-0 lg:snap-none lg:overflow-x-visible lg:px-0">
             {ACTIVE.map((s) => <Column key={s} stage={s} items={byStage[s]} movingIds={movingIds} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />)}
             {rejectedOpen ? (
               <Column stage="rejected" items={byStage.rejected} movingIds={movingIds} onCollapse={() => setRejectedOpen(false)} onOpen={(id) => { setNotice(""); void navigate({ to: ".", search: (p) => ({ ...p, application: id }) }); }} />
@@ -238,15 +241,15 @@ function BoardPage() {
 function Column({ stage, items, movingIds, onCollapse, onOpen }: { stage: Stage; items: ApplicationRow[]; movingIds: Set<string>; onCollapse?: () => void; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
-    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex w-64 shrink-0 flex-col rounded-lg border bg-muted/60 transition-colors lg:w-auto lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
-      <header className="flex items-center gap-2 px-3 py-2">
+    <section ref={setNodeRef} data-testid={`column-${stage}`} className={cn("flex h-full w-[85vw] max-w-[32rem] shrink-0 snap-center flex-col rounded-lg border bg-muted/60 transition-colors lg:h-auto lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1", isOver && "border-primary bg-accent")}>
+      <header className="sticky top-0 z-10 flex items-center gap-2 rounded-t-lg bg-muted/95 px-3 py-2 backdrop-blur lg:static">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{STAGE_LABELS[stage]}</h2>
         <span className="rounded-full bg-background px-1.5 text-xs font-medium text-muted-foreground">{items.length}</span>
         {onCollapse && (
           <Button variant="ghost" size="icon" className="ml-auto size-6" onClick={onCollapse} aria-label="Collapse Rejected"><ChevronRight className="size-4" /></Button>
         )}
       </header>
-      <div className="flex min-h-32 flex-1 flex-col gap-2 px-2 pb-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 lg:min-h-32 lg:overflow-visible">
         {items.map((a) => <Card key={a.id} app={a} onOpen={onOpen} movePending={movingIds.has(a.id)} />)}
       </div>
     </section>

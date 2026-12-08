@@ -54,7 +54,31 @@ function JobsPage() {
         emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">No jobs yet. Create your first one.</div>}
         loadingState={<div className="space-y-3 rounded-lg border bg-card p-4"><div className="space-y-3">{[1, 2, 3].map((row) => <div key={row} className="flex gap-3"><div className="h-5 flex-1 animate-pulse rounded bg-primary/10" /><div className="h-5 w-24 animate-pulse rounded bg-primary/10" /></div>)}</div></div>}
       >
-      <div className="rounded-lg border bg-card">
+      <div className="space-y-3 lg:hidden">
+        {jobs.map((j) => (
+          <article key={j.id} className="rounded-lg border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <Link to="/board" search={{ job: j.id, q: "" }} className="min-w-0 break-words font-semibold hover:underline">{j.title}</Link>
+              <Badge variant={j.status === "open" ? "default" : "secondary"}>{j.status === "open" ? "Open" : "Closed"}</Badge>
+            </div>
+            <div className="mt-3 space-y-1 text-sm text-muted-foreground">
+              <p>{j.contact_name || "No contact name"}</p>
+              {j.contact_email && <p className="break-all">{j.contact_email}</p>}
+              <div className="flex min-w-0 items-center gap-1 pt-1">
+                <a href={`/apply/${j.slug}`} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-xs hover:text-foreground hover:underline">/apply/{j.slug}</a>
+                <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Copy apply link for ${j.title}`} onClick={() => {
+                  navigator.clipboard.writeText(publicApplyUrl(j.slug, window.location.origin)).then(() => toast.success("Link copied"), () => toast.error("Could not copy the link"));
+                }}><Copy className="size-3.5" /></Button>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+              <Button variant="outline" size="sm" disabled={j.status !== "open"} onClick={() => setAddCandidateJobId(j.id)}><UserPlus className="size-3.5" /> Add candidate</Button>
+              <Button variant="outline" size="sm" onClick={() => { setEditing(j); setOpen(true); }}><Pencil className="size-3.5" /> Edit job</Button>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="hidden rounded-lg border bg-card lg:block">
         <Table>
           <TableHeader>
             <TableRow><TableHead>Title</TableHead><TableHead>Contact</TableHead><TableHead>Status</TableHead><TableHead>Public link</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow>

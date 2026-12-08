@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createUserSchema, filterUsers, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { QueryState } from "@/components/ats/QueryState";
 import { RequiredLabel } from "@/components/ats/RequiredLabel";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const headMeta = [
   { title: "Users — Hirebase Admin" },
@@ -257,7 +258,34 @@ function UsersPage() {
         emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">{(usersQuery.data?.length ?? 0) === 0 ? "No users yet." : "No matching users."}</div>}
         loadingState={<div className="space-y-3 rounded-lg border bg-card p-4">{[1, 2, 3].map((row) => <div key={row} className="flex gap-3"><div className="h-6 flex-1 animate-pulse rounded bg-primary/10" /><div className="h-6 w-28 animate-pulse rounded bg-primary/10" /></div>)}</div>}
       >
-      <div className="rounded-lg border bg-card">
+      <div className="space-y-3 lg:hidden">
+        {visibleUsers.map((user) => (
+          <article key={user.id} className={cn("rounded-lg border bg-card p-4", editingId === user.id && "bg-muted/50")}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="break-words font-semibold">{user.full_name || "Unnamed user"}</h2>
+                <p className="mt-0.5 break-all text-sm text-muted-foreground">{user.email}</p>
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Actions for ${user.full_name || user.email || "user"}`}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => startEdit(user)}><Pencil className="size-4" /> Edit</DropdownMenuItem>
+                  {profile?.id === user.id ? (
+                    <DropdownMenuItem disabled><Trash2 className="size-4" /> Delete (signed-in admin)</DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setUserToDelete(user)}><Trash2 className="size-4" /> Delete</DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge variant={user.role === "admin" ? "default" : "secondary"}>{user.role === "admin" ? "Admin" : "Customer"}</Badge>
+              <span className="break-words text-sm text-muted-foreground">{user.role === "admin" ? "Platform access" : user.company?.name ?? "Unassigned"}</span>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="hidden rounded-lg border bg-card lg:block">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead className="w-px whitespace-nowrap" /></TableRow></TableHeader>
           <TableBody>

@@ -146,7 +146,23 @@ function CompaniesPage() {
         emptyState={<div className="rounded-lg border bg-card py-10 text-center text-sm text-muted-foreground">{companies.length === 0 ? "No companies yet. Create your first one above." : "No matching companies."}</div>}
         loadingState={<div className="space-y-3 rounded-lg border bg-card p-4">{[1, 2, 3].map((row) => <Skeleton key={row} className="h-7 w-full" />)}</div>}
       >
-      <div className="rounded-lg border bg-card">
+      <div className="space-y-3 lg:hidden">
+        {visibleCompanies.map((company) => (
+          <article key={company.id} className="rounded-lg border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="min-w-0 break-words font-semibold">{company.name}</h2>
+              <Button variant="ghost" size="sm" className="shrink-0 text-destructive hover:text-destructive" onClick={() => startCompanyDeletion(company)}><Trash2 className="size-3.5" /> Delete</Button>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+              <div><dt className="text-xs text-muted-foreground">Users</dt><dd className="font-medium">{company.user_count}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Jobs</dt><dd className="font-medium">{company.job_count}</dd></div>
+              <div className="col-span-2"><dt className="text-xs text-muted-foreground">Created</dt><dd>{new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(company.created_at))}</dd></div>
+            </dl>
+            <Button variant="outline" size="sm" className="mt-4 w-full" onClick={() => { selectCompany(company.id); navigate({ to: "/board", search: { job: "", q: "" } }); }}>Open company workspace</Button>
+          </article>
+        ))}
+      </div>
+      <div className="hidden rounded-lg border bg-card lg:block">
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Users</TableHead><TableHead>Jobs</TableHead><TableHead>Created</TableHead><TableHead className="w-px" /></TableRow></TableHeader>
           <TableBody>
