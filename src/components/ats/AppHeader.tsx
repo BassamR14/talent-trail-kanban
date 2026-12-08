@@ -63,7 +63,7 @@ export function AppHeader({ nav = true }: { nav?: boolean }) {
                 <Link to="/admin/companies" className={linkCls} activeProps={{ className: activeLinkCls }}>Companies</Link>
                 <Link to="/admin/users" className={linkCls} activeProps={{ className: activeLinkCls }}>Users</Link>
                 <div className="mx-2 flex shrink-0 items-center gap-2">
-                  <span className="whitespace-nowrap text-xs text-muted-foreground">Viewing:</span>
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">Viewing As:</span>
                   <Select value={selectedCompanyId ?? ""} onValueChange={selectCompany} disabled={companiesLoading || companies.length === 0}>
                     <SelectTrigger aria-label="Viewing company" className="h-8 w-44">
                       <SelectValue placeholder="Select company" />
