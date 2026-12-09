@@ -5,6 +5,7 @@ const base = {
   slug: "dev-abc",
   full_name: "Ada",
   email: "ada@example.com",
+  phone: "",
   linkedin_url: "",
   github_url: "",
   consent: true,

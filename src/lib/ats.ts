@@ -78,6 +78,18 @@ export function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
+export function isValidCandidatePhone(value: string) {
+  const phone = value.trim();
+  if (!phone) return true;
+  return /^[\d\s+()-]+$/.test(phone) && (phone.match(/\d/g)?.length ?? 0) >= 6 && (phone.match(/\d/g)?.length ?? 0) <= 20;
+}
+
+export function candidatePhoneHref(value: string) {
+  const hasLeadingPlus = value.trim().startsWith("+");
+  const digits = value.replace(/\D/g, "");
+  return `tel:${hasLeadingPlus ? "+" : ""}${digits}`;
+}
+
 export type OverviewStats = {
   openJobs: number;
   activeCandidates: number;
@@ -222,6 +234,7 @@ export type ApplicationRow = {
     email: string;
     linkedin_url: string | null;
     github_url: string | null;
+    phone: string | null;
     notes: string | null;
   };
   job: { id: string; title: string };
@@ -234,7 +247,7 @@ export function applicationsQuery(companyId?: string) {
       let query = supabase
         .from("applications")
         .select(
-          "id,stage,job_id,created_at,cv_path,rejection_reason,stage_changed_at,candidate:candidates(id,name,email,linkedin_url,github_url,notes),job:jobs!inner(id,title)",
+          "id,stage,job_id,created_at,cv_path,rejection_reason,stage_changed_at,candidate:candidates(id,name,email,linkedin_url,github_url,phone,notes),job:jobs!inner(id,title)",
         );
       if (companyId) query = query.eq("job.company_id", companyId);
       const { data, error } = await query.order("created_at", { ascending: false });
@@ -260,7 +273,7 @@ export type ApplicationEventRow = {
 export type CandidateExportInput = {
   candidate: Pick<
     ApplicationRow["candidate"],
-    "id" | "name" | "email" | "linkedin_url" | "github_url" | "notes"
+    "id" | "name" | "email" | "linkedin_url" | "github_url" | "phone" | "notes"
   > & { created_at: string };
   applications: Array<{
     id: string;
@@ -344,6 +357,7 @@ export function buildCandidateExport(
       email: input.candidate.email,
       linkedin_url: input.candidate.linkedin_url,
       github_url: input.candidate.github_url,
+      phone: input.candidate.phone,
       notes: input.candidate.notes,
       created_at: input.candidate.created_at,
     },
@@ -357,6 +371,7 @@ export function buildCandidateExport(
     "Candidate",
     `Name: ${data.candidate.name}`,
     `Email: ${data.candidate.email}`,
+    `Phone: ${data.candidate.phone ?? "None"}`,
     `LinkedIn: ${data.candidate.linkedin_url ?? "None"}`,
     `GitHub: ${data.candidate.github_url ?? "None"}`,
     `Notes: ${data.candidate.notes ?? "None"}`,

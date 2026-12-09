@@ -71,7 +71,7 @@ function Closed({ message = "This position is no longer open" }: { message?: str
 }
 
 type Errors = Partial<
-  Record<"full_name" | "email" | "linkedin_url" | "github_url" | "consent" | "cv", string>
+  Record<"full_name" | "email" | "phone" | "linkedin_url" | "github_url" | "consent" | "cv", string>
 >;
 
 function ApplyPage() {
@@ -92,6 +92,7 @@ function ApplyPage() {
       slug,
       full_name: fd.get("full_name") ?? "",
       email: fd.get("email") ?? "",
+      phone: fd.get("phone") ?? "",
       linkedin_url: fd.get("linkedin_url") ?? "",
       github_url: fd.get("github_url") ?? "",
       consent: fd.get("consent") === "on",
@@ -172,6 +173,9 @@ function ApplyPage() {
             </Field>
             <Field id="email" label="Email" required error={errors.email}>
               <Input id="email" name="email" aria-required="true" type="email" autoComplete="email" maxLength={255} />
+            </Field>
+            <Field id="phone" label="Phone (optional)" error={errors.phone}>
+              <Input id="phone" name="phone" type="tel" autoComplete="tel" />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="linkedin_url" label="LinkedIn URL (optional)" error={errors.linkedin_url}>

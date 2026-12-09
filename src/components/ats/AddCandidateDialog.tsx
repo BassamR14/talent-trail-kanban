@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadApplicationCv } from "@/lib/apply.functions";
 import { cvError } from "@/lib/apply";
-import { invalidateRelatedQueries, normalizeEmail, type Job } from "@/lib/ats";
+import { invalidateRelatedQueries, isValidCandidatePhone, normalizeEmail, type Job } from "@/lib/ats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,7 @@ const schema = z.object({
   job_id: z.string().uuid("Choose a job"),
   name: z.string().trim().min(1, "Name is required").max(150),
   email: z.string().trim().email("Invalid email").max(255),
+  phone: z.string().trim().refine(isValidCandidatePhone, "Enter a valid phone number"),
   linkedin_url: url,
   github_url: url,
   notes: z.string().trim().max(5000),
@@ -31,7 +32,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
   const openJobs = useMemo(() => jobs.filter((job) => job.status === "open"), [jobs]);
   const uploadCv = useServerFn(uploadApplicationCv);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
+  const [values, setValues] = useState<Values>({ job_id: "", name: "", email: "", phone: "", linkedin_url: "", github_url: "", notes: "" });
   const [cv, setCv] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +40,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
     if (open) {
       setError(null);
       const selectedJobId = defaultJobId && openJobs.some((job) => job.id === defaultJobId) ? defaultJobId : "";
-      setValues({ job_id: selectedJobId, name: "", email: "", linkedin_url: "", github_url: "", notes: "" });
+      setValues({ job_id: selectedJobId, name: "", email: "", phone: "", linkedin_url: "", github_url: "", notes: "" });
       setCv(null);
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -51,12 +52,12 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
       const findCandidate = async () => {
         let offset = 0;
         while (true) {
-          let query = supabase.from("candidates").select("id,email");
+          let query = supabase.from("candidates").select("id,email,phone");
           if (companyId) query = query.eq("company_id", companyId);
           const { data, error } = await query.order("id").range(offset, offset + 499);
           if (error) throw error;
           const match = (data ?? []).find((candidate) => normalizeEmail(candidate.email) === email);
-          if (match) return { id: match.id };
+          if (match) return { id: match.id, phone: match.phone };
           if (!data || data.length < 500) return null;
           offset += data.length;
         }
@@ -64,16 +65,24 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
 
       let candidate = await findCandidate();
       let reusedCandidate = Boolean(candidate);
+      if (candidate && !candidate.phone && c.phone) {
+        const { error } = await supabase.from("candidates").update({ phone: c.phone }).eq("id", candidate.id).is("phone", null);
+        if (error) throw error;
+      }
       if (!candidate) {
         const result = await supabase
           .from("candidates")
-          .insert({ ...c, email, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
+          .insert({ ...c, phone: c.phone || null, email, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
           .select("id")
           .single();
         if (result.error?.code === "23505") {
           candidate = await findCandidate();
           reusedCandidate = Boolean(candidate);
           if (!candidate) throw new Error("Could not find the existing candidate after a duplicate email conflict.");
+          if (!candidate.phone && c.phone) {
+            const { error } = await supabase.from("candidates").update({ phone: c.phone }).eq("id", candidate.id).is("phone", null);
+            if (error) throw error;
+          }
         } else if (result.error || !result.data) {
           throw result.error ?? new Error("Could not create the candidate.");
         } else {
@@ -132,6 +141,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><RequiredLabel htmlFor="c-name">Name</RequiredLabel><Input id="c-name" aria-required="true" value={values.name} onChange={set("name")} /></div>
             <div className="space-y-1.5"><RequiredLabel htmlFor="c-email">Email</RequiredLabel><Input id="c-email" aria-required="true" type="email" value={values.email} onChange={set("email")} /></div>
+            <div className="space-y-1.5"><Label htmlFor="c-phone">Phone (optional)</Label><Input id="c-phone" type="tel" autoComplete="tel" value={values.phone} onChange={set("phone")} /></div>
             <div className="space-y-1.5"><Label htmlFor="c-li">LinkedIn URL</Label><Input id="c-li" value={values.linkedin_url} onChange={set("linkedin_url")} placeholder="https://linkedin.com/in/…" /></div>
             <div className="space-y-1.5"><Label htmlFor="c-gh">GitHub URL</Label><Input id="c-gh" value={values.github_url} onChange={set("github_url")} placeholder="https://github.com/…" /></div>
           </div>

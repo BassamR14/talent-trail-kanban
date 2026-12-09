@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidCandidatePhone } from "@/lib/ats";
 
 export const MAX_CV_BYTES = 5 * 1024 * 1024;
 
@@ -15,6 +16,7 @@ export const applicationSchema = z.object({
   slug: z.string().trim().min(1).max(120),
   full_name: z.string().trim().min(1, "Full name is required").max(100),
   email: z.string().trim().toLowerCase().email("Enter a valid email").max(255),
+  phone: z.string().trim().refine(isValidCandidatePhone, "Enter a valid phone number").transform((value) => value || null),
   linkedin_url: optionalUrl,
   github_url: optionalUrl,
   consent: z.literal(true, { message: "Consent is required" }),

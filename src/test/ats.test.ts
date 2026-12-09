@@ -3,11 +3,13 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { buildApplicationCvPaths, buildCompanyCvPaths } from "@/lib/cv-cleanup";
 import {
   buildCandidateExport,
+  candidatePhoneHref,
   computeOverviewStats,
   eventActor,
   filterApplications,
   getStaleApplications,
   invalidateRelatedQueries,
+  isValidCandidatePhone,
   makeSlug,
   normalizeEmail,
   queryKeys,
@@ -50,6 +52,7 @@ describe("buildCandidateExport", () => {
         id: "candidate-1",
         name: "Jordan Example",
         email: "jordan@example.com",
+        phone: "+1 (555) 123-4567",
         linkedin_url: null,
         github_url: null,
         notes: "Interview follow-up",
@@ -143,6 +146,23 @@ describe("buildCandidateExport", () => {
     expect(result.summary).toContain("Designer_QA___ 2.pdf (unavailable)");
     expect(result.summary).toContain("CV: None");
     expect(result.data.exported_at).toBe("2026-02-01T00:00:00.000Z");
+    expect(result.data.candidate.phone).toBe("+1 (555) 123-4567");
+    expect(result.summary).toContain("Phone: +1 (555) 123-4567");
+  });
+});
+
+describe("candidate phone", () => {
+  it("allows an empty number or 6 to 20 digits with common formatting", () => {
+    expect(isValidCandidatePhone("")).toBe(true);
+    expect(isValidCandidatePhone(" +1 (555) 123-4567 ")).toBe(true);
+    expect(isValidCandidatePhone("12345")).toBe(false);
+    expect(isValidCandidatePhone("123456789012345678901")).toBe(false);
+    expect(isValidCandidatePhone("12345abc678")).toBe(false);
+  });
+
+  it("builds a tel link with formatting removed and a leading plus preserved", () => {
+    expect(candidatePhoneHref(" +1 (555) 123-4567 ")).toBe("tel:+15551234567");
+    expect(candidatePhoneHref("(555) 123-4567")).toBe("tel:5551234567");
   });
 });
 

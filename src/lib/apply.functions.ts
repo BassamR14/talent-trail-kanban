@@ -43,6 +43,7 @@ export const submitApplication = createServerFn({ method: "POST" })
       slug: d.get("slug") ?? "",
       full_name: d.get("full_name") ?? "",
       email: d.get("email") ?? "",
+      phone: d.get("phone") ?? "",
       linkedin_url: d.get("linkedin_url") ?? "",
       github_url: d.get("github_url") ?? "",
       consent: d.get("consent") === "on",
@@ -68,13 +69,13 @@ export const submitApplication = createServerFn({ method: "POST" })
       while (true) {
         const { data: candidates, error } = await supabaseAdmin
           .from("candidates")
-          .select("id,email")
+          .select("id,email,phone")
           .eq("company_id", job.company_id)
           .order("id")
           .range(offset, offset + 499);
         if (error) throw error;
         const match = (candidates ?? []).find((candidate) => normalizeEmail(candidate.email) === email);
-        if (match) return { id: match.id };
+        if (match) return { id: match.id, phone: match.phone };
         if (!candidates || candidates.length < 500) return null;
         offset += candidates.length;
       }
@@ -96,6 +97,7 @@ export const submitApplication = createServerFn({ method: "POST" })
           company_id: job.company_id,
           name: data.full_name,
           email,
+          phone: data.phone,
           linkedin_url: data.linkedin_url,
           github_url: data.github_url,
         })
@@ -106,6 +108,7 @@ export const submitApplication = createServerFn({ method: "POST" })
           const concurrentCandidate = await findCandidate();
           if (!concurrentCandidate)
             return { ok: false, error: "Could not submit your application. Please try again." };
+          existing = concurrentCandidate;
           candidateId = concurrentCandidate.id;
         } catch (lookupError) {
           console.error("Candidate re-fetch failed after duplicate email conflict", lookupError);
@@ -117,6 +120,15 @@ export const submitApplication = createServerFn({ method: "POST" })
         candidateId = c.id;
         createdCandidate = true;
       }
+    }
+
+    if (existing && !existing.phone && data.phone) {
+      const { error: phoneError } = await supabaseAdmin
+        .from("candidates")
+        .update({ phone: data.phone })
+        .eq("id", existing.id)
+        .is("phone", null);
+      if (phoneError) return { ok: false, error: "Could not submit your application. Please try again." };
     }
 
     const { data: app, error: appError } = await supabaseAdmin

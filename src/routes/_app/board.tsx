@@ -18,6 +18,8 @@ import {
   getCvUrl,
   filterApplications,
   invalidateRelatedQueries,
+  candidatePhoneHref,
+  isValidCandidatePhone,
   jobsQuery,
   relativeTime,
   safeCandidateExportName,
@@ -311,9 +313,10 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move, 
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload the CV."),
   });
 
-  const save = useMutation({ mutationFn: async (fields: { name: string; email: string; linkedin_url: string; github_url: string; notes: string }) => {
+  const save = useMutation({ mutationFn: async (fields: { name: string; email: string; phone: string; linkedin_url: string; github_url: string; notes: string }) => {
     if (!app) return;
-    const { error } = await supabase.from("candidates").update({ ...fields, linkedin_url: fields.linkedin_url || null, github_url: fields.github_url || null, notes: fields.notes || null }).eq("id", app.candidate.id);
+    if (!isValidCandidatePhone(fields.phone)) throw new Error("Enter a valid phone number");
+    const { error } = await supabase.from("candidates").update({ ...fields, phone: fields.phone.trim() || null, linkedin_url: fields.linkedin_url || null, github_url: fields.github_url || null, notes: fields.notes || null }).eq("id", app.candidate.id);
     if (error) throw error;
   }, onSuccess: () => { void invalidateRelatedQueries(qc, "applications"); setEditing(false); toast.success("Candidate updated"); }, onError: () => toast.error("Could not update the candidate.") });
   const removeCandidate = useMutation({
@@ -355,7 +358,7 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move, 
     try {
       const { data: candidate, error: candidateError } = await supabase
         .from("candidates")
-        .select("id,name,email,linkedin_url,github_url,notes,created_at")
+        .select("id,name,email,linkedin_url,github_url,phone,notes,created_at")
         .eq("id", app.candidate.id)
         .maybeSingle();
       if (candidateError || !candidate) {
@@ -456,8 +459,8 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move, 
   const deleting = removeCandidate.isPending || removeApplication.isPending;
 
   return <><Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto sm:max-w-lg"><SheetHeader><SheetTitle>{app?.candidate.name ?? "Candidate"}</SheetTitle><SheetDescription>Candidate details and application</SheetDescription></SheetHeader>{app && <div className="space-y-6 p-4">
-    <section className="space-y-2"><h3 className="text-sm font-semibold">Contact</h3><a className="block text-sm text-primary underline" href={`mailto:${app.candidate.email}`}>{app.candidate.email}</a><div className="flex gap-3 text-sm">{app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">LinkedIn</a>}{app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub</a>}</div><Button variant="outline" size="sm" aria-pressed={editing} className={editing ? "bg-accent text-accent-foreground" : ""} onClick={() => setEditing(!editing)}>Edit</Button></section>
-    {editing && <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ name: String(f.get("name")), email: String(f.get("email")), linkedin_url: String(f.get("linkedin_url")), github_url: String(f.get("github_url")), notes: String(f.get("notes")) }); }}><Label>Name<Input name="name" defaultValue={app.candidate.name} required /></Label><Label>Email<Input name="email" type="email" defaultValue={app.candidate.email} required /></Label><Label>LinkedIn URL<Input name="linkedin_url" defaultValue={app.candidate.linkedin_url ?? ""} /></Label><Label>GitHub URL<Input name="github_url" defaultValue={app.candidate.github_url ?? ""} /></Label><Label>Notes<Textarea name="notes" defaultValue={app.candidate.notes ?? ""} rows={3} /></Label><Button className="mt-2" disabled={save.isPending}>Save changes</Button></form>}
+    <section className="space-y-2"><h3 className="text-sm font-semibold">Contact</h3><a className="block text-sm text-primary underline" href={`mailto:${app.candidate.email}`}>{app.candidate.email}</a>{app.candidate.phone && <a className="block text-sm text-primary underline" href={candidatePhoneHref(app.candidate.phone)}>{app.candidate.phone}</a>}<div className="flex gap-3 text-sm">{app.candidate.linkedin_url && <a href={app.candidate.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">LinkedIn</a>}{app.candidate.github_url && <a href={app.candidate.github_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub</a>}</div><Button variant="outline" size="sm" aria-pressed={editing} className={editing ? "bg-accent text-accent-foreground" : ""} onClick={() => setEditing(!editing)}>Edit</Button></section>
+    {editing && <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ name: String(f.get("name")), email: String(f.get("email")), phone: String(f.get("phone")), linkedin_url: String(f.get("linkedin_url")), github_url: String(f.get("github_url")), notes: String(f.get("notes")) }); }}><Label>Name<Input name="name" defaultValue={app.candidate.name} required /></Label><Label>Email<Input name="email" type="email" defaultValue={app.candidate.email} required /></Label><Label>Phone<Input name="phone" type="tel" defaultValue={app.candidate.phone ?? ""} /></Label><Label>LinkedIn URL<Input name="linkedin_url" defaultValue={app.candidate.linkedin_url ?? ""} /></Label><Label>GitHub URL<Input name="github_url" defaultValue={app.candidate.github_url ?? ""} /></Label><Label>Notes<Textarea name="notes" defaultValue={app.candidate.notes ?? ""} rows={3} /></Label><Button className="mt-2" disabled={save.isPending}>Save changes</Button></form>}
     <section className="space-y-2"><h3 className="text-sm font-semibold">Application</h3><p className="text-sm">{app.job.title}</p><p className="text-xs text-muted-foreground">Applied {new Date(app.created_at).toLocaleDateString()}</p><div className="flex items-center gap-2"><Select value={app.stage} disabled={isMoving} onValueChange={(v) => move(app.id, v as Stage)}><SelectTrigger aria-label="Move candidate to stage"><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select>{isMoving && <span role="status" className="text-xs text-muted-foreground">Saving…</span>}</div><Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete("job")}><Trash2 className="size-4" />Remove from this job</Button></section>
     <section className="space-y-2"><h3 className="text-sm font-semibold">CV</h3><div className="flex items-center gap-2">{app.cv_path && <Button variant="outline" size="sm" onClick={async () => { try { window.open(await getCvUrl(app.cv_path!), "_blank", "noopener,noreferrer"); } catch { toast.error("Could not open the CV."); } }}>Download CV</Button>}<input ref={fileInput} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const selected = e.target.files?.[0]; e.target.value = ""; if (selected) upload.mutate(selected); }} /><Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{upload.isPending ? "Uploading…" : app.cv_path ? "Replace CV" : "Upload CV"}</Button></div></section>
     {app.stage === "rejected" && app.rejection_reason && <section className="border-t pt-4"><h3 className="text-sm font-semibold">Rejection reason</h3><p className="text-sm text-muted-foreground">{app.rejection_reason}</p></section>}

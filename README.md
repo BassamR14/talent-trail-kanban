@@ -15,7 +15,7 @@ Built with React, TanStack Start, TypeScript, Tailwind, shadcn/ui and Supabase (
 
 - Overview: open jobs, active candidates, new applications this week, pipeline by stage, candidates that need attention, recent activity
 - Create and edit jobs, each with a public application link
-- Add candidates manually (name, email, LinkedIn, GitHub, notes, CV)
+- Add candidates manually (name, email, phone, LinkedIn, GitHub, notes, CV)
 - Kanban board with six stages: Applied, Screening, Interview, Offer, Hired, Rejected. Drag and drop, or use the stage dropdown in the candidate panel
 - Filter the board by job and candidate name
 - Candidate panel: profile links, notes, CV download/upload, activity timeline, rejection reason
@@ -148,7 +148,7 @@ The first version was generated with Lovable. Later work used Antigravity and Co
 ## Known limitations and next steps
 
 - No email notifications to applicants or customers
-- Admins cannot yet reset passwords or change a user's email
+- Admins cannot change a user's email
 - No automatic data retention or deletion
 - Stages are not customisable per company
 - Notes are a single text field, not a threaded list with authors
