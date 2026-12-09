@@ -18,3 +18,8 @@
 - [x] Show the duplicate-safe SQL for the unique (company_id, lower(btrim(email))) index before applying it.
 - [x] Apply the index and confirm it rejects a duplicate email in the same company.
 - [x] Add tests for the app's duplicate-email paths (reuse on conflict, new candidate, already-in-this-job).
+
+# Candidate phone field
+
+- [ ] Show the SQL for a nullable `candidates.phone` (max 30 characters) before applying it.
+- [ ] Apply the column and check constraint, then confirm the database accepts a valid value and rejects a longer one.
