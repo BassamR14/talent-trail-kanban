@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
-import { companyIdForRole, createUserSchema, filterAndSortCompanies, filterUsers, updateUserSchema } from "@/lib/admin";
+import { companyIdForRole, createUserSchema, filterAndSortCompanies, filterUsers, setUserPasswordSchema, updateUserSchema } from "@/lib/admin";
 import { applicationsQuery, jobsQuery } from "@/lib/ats";
 
 const validUser = { email: "jane@example.com", full_name: "Jane Doe", password: "temporary-pass", company_id: "company-1" };
@@ -79,6 +79,21 @@ describe("update user rules", () => {
 
   it("requires a company when updating to customer", () => {
     expect(updateUserSchema.safeParse({ id: userId, full_name: "Jane Doe", role: "customer", company_id: "" }).success).toBe(false);
+  });
+});
+
+describe("set user password rules", () => {
+  const userId = "00000000-0000-4000-8000-000000000001";
+
+  it("accepts passwords from 8 through 128 characters", () => {
+    expect(setUserPasswordSchema.safeParse({ userId, password: "12345678" }).success).toBe(true);
+    expect(setUserPasswordSchema.safeParse({ userId, password: "p".repeat(128) }).success).toBe(true);
+  });
+
+  it("rejects passwords outside the allowed length and invalid user ids", () => {
+    expect(setUserPasswordSchema.safeParse({ userId, password: "short" }).success).toBe(false);
+    expect(setUserPasswordSchema.safeParse({ userId, password: "p".repeat(129) }).success).toBe(false);
+    expect(setUserPasswordSchema.safeParse({ userId: "invalid", password: "12345678" }).success).toBe(false);
   });
 });
 

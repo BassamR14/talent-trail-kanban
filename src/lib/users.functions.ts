@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { setResponseStatus } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { createUserSchema } from "@/lib/admin";
+import { createUserSchema, setUserPasswordSchema } from "@/lib/admin";
 
 export const createUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -37,4 +37,25 @@ export const createUser = createServerFn({ method: "POST" })
     }
 
     return { id: created.user.id, email: data.email, full_name: data.full_name, role: data.role, company_id: companyId };
+  });
+
+export const setUserPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => setUserPasswordSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: callerProfile, error: callerError } = await context.supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (callerError) throw new Error("Could not verify permissions");
+    if (callerProfile?.role !== "admin") {
+      setResponseStatus(403);
+      throw new Error("Forbidden: admin access required");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.userId, { password: data.password });
+    if (error) throw new Error("Could not set the user's password");
+    return { success: true };
   });

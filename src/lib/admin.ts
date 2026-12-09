@@ -27,8 +27,14 @@ export const updateUserSchema = z
   })
   .superRefine(requireCustomerCompany);
 
+export const setUserPasswordSchema = z.object({
+  userId: z.string().uuid("Invalid user"),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128, "Password must be at most 128 characters"),
+});
+
 export type CreateUserValues = z.infer<typeof createUserSchema>;
 export type UpdateUserValues = z.infer<typeof updateUserSchema>;
+export type SetUserPasswordValues = z.infer<typeof setUserPasswordSchema>;
 
 export function companyIdForRole(role: "admin" | "customer", selectedCompanyId: string | null) {
   return role === "admin" ? selectedCompanyId ?? undefined : undefined;

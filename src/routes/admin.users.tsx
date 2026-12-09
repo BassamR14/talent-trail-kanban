@@ -2,14 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { MoreHorizontal, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { KeyRound, MoreHorizontal, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createUserSchema, filterUsers, updateUserSchema, type CreateUserValues, type UpdateUserValues } from "@/lib/admin";
 import { invalidateRelatedQueries, queryKeys } from "@/lib/ats";
 import { useAdminCompany } from "@/lib/admin-company";
 import { useAuth } from "@/lib/auth";
-import { createUser } from "@/lib/users.functions";
+import { createUser, setUserPassword } from "@/lib/users.functions";
 import { deleteUser } from "@/lib/admin-deletion.functions";
 import { cn } from "@/lib/utils";
 import { UsersFilterBar, type RoleFilter } from "@/components/ats/UsersFilterBar";
@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { QueryState } from "@/components/ats/QueryState";
 import { RequiredLabel } from "@/components/ats/RequiredLabel";
@@ -64,9 +64,12 @@ function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [companyFilter, setCompanyFilter] = useState("all");
   const [userToDelete, setUserToDelete] = useState<UserRow | null>(null);
+  const [userToResetPassword, setUserToResetPassword] = useState<UserRow | null>(null);
+  const [newPassword, setNewPassword] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
   const deleteUserFn = useServerFn(deleteUser);
+  const setUserPasswordFn = useServerFn(setUserPassword);
   const isEditingSelf = Boolean(editingId && profile?.id === editingId);
   const usersQuery = useQuery({
     queryKey: queryKeys.adminUsers,
@@ -122,6 +125,30 @@ function UsersPage() {
     },
     onError: (cause) => toast.error(cause instanceof Error ? cause.message : "Could not delete the user."),
   });
+
+  const passwordReset = useMutation({
+    mutationFn: () => {
+      if (!userToResetPassword) throw new Error("Choose a user first");
+      return setUserPasswordFn({ data: { userId: userToResetPassword.id, password: newPassword } });
+    },
+    onSuccess: () => {
+      setUserToResetPassword(null);
+      setNewPassword("");
+      toast.success("Password updated. Share it with the user securely.");
+    },
+    onError: (cause) => toast.error(cause instanceof Error ? cause.message : "Could not set the user's password."),
+  });
+
+  function openPasswordDialog(user: UserRow) {
+    setNewPassword("");
+    setUserToResetPassword(user);
+  }
+
+  function generatePassword() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+    const bytes = crypto.getRandomValues(new Uint8Array(14));
+    setNewPassword(Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join(""));
+  }
 
   function startEdit(user: UserRow) {
     setEditingId(user.id);
@@ -270,6 +297,7 @@ function UsersPage() {
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Actions for ${user.full_name || user.email || "user"}`}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => startEdit(user)}><Pencil className="size-4" /> Edit</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => openPasswordDialog(user)}><KeyRound className="size-4" /> Set new password</DropdownMenuItem>
                   {profile?.id === user.id ? (
                     <DropdownMenuItem disabled><Trash2 className="size-4" /> Delete (signed-in admin)</DropdownMenuItem>
                   ) : (
@@ -298,6 +326,7 @@ function UsersPage() {
                   <TableCell>{user.role === "admin" ? "—" : user.company?.name ?? "Unassigned"}</TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <Button variant="ghost" size="sm" onClick={() => startEdit(user)}><Pencil className="size-3.5" /> Edit</Button>
+                    <Button variant="ghost" size="sm" onClick={() => openPasswordDialog(user)}><KeyRound className="size-3.5" /> Set new password</Button>
                     {profile?.id === user.id ? (
                       <TooltipProvider>
                         <Tooltip>
@@ -327,6 +356,31 @@ function UsersPage() {
           <DialogFooter>
             <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => setUserToDelete(null)}>Cancel</Button>
             <Button type="button" variant="destructive" disabled={remove.isPending || !userToDelete} onClick={() => userToDelete && remove.mutate(userToDelete)}>{remove.isPending ? "Deleting…" : "Delete user"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={userToResetPassword !== null} onOpenChange={(open) => {
+        if (!open && !passwordReset.isPending) {
+          setUserToResetPassword(null);
+          setNewPassword("");
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set new password</DialogTitle>
+            <DialogDescription>Set a new password for {userToResetPassword?.full_name || userToResetPassword?.email || "this user"}.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="reset-user-password">New password</Label>
+            <div className="flex gap-2">
+              <Input id="reset-user-password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+              <Button type="button" variant="outline" onClick={generatePassword}>Generate</Button>
+            </div>
+            <p className="text-sm text-muted-foreground">Share this password with the user securely. It will not be saved here.</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={passwordReset.isPending} onClick={() => { setUserToResetPassword(null); setNewPassword(""); }}>Cancel</Button>
+            <Button type="button" disabled={passwordReset.isPending || newPassword.length < 8 || newPassword.length > 128} onClick={() => passwordReset.mutate()}>{passwordReset.isPending ? "Updating…" : "Set password"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
