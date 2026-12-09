@@ -134,6 +134,7 @@ export type Database = {
           linkedin_url: string | null
           name: string
           notes: string | null
+          phone: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -146,6 +147,7 @@ export type Database = {
           linkedin_url?: string | null
           name: string
           notes?: string | null
+          phone?: string | null
           updated_at?: string
         }
         Update: {
@@ -157,6 +159,7 @@ export type Database = {
           linkedin_url?: string | null
           name?: string
           notes?: string | null
+          phone?: string | null
           updated_at?: string
         }
         Relationships: [
