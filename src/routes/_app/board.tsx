@@ -440,7 +440,7 @@ function CandidatePanel({ app, candidateApplications, open, onOpenChange, move, 
       zipFiles["summary.txt"] = strToU8(candidateExport.summary);
 
       const archive = zipSync(zipFiles, { level: 6 });
-      const downloadUrl = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+      const downloadUrl = URL.createObjectURL(new Blob([new Uint8Array(archive)], { type: "application/zip" }));
       const anchor = document.createElement("a");
       anchor.href = downloadUrl;
       anchor.download = `candidate-export-${safeCandidateExportName(candidate.name)}-${exportedAt.toISOString().slice(0, 10)}.zip`;

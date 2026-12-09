@@ -21,5 +21,5 @@
 
 # Candidate phone field
 
-- [ ] Show the SQL for a nullable `candidates.phone` (max 30 characters) before applying it.
+- [x] Show the SQL for a nullable `candidates.phone` (max 30 characters) before applying it.
 - [ ] Apply the column and check constraint, then confirm the database accepts a valid value and rejects a longer one.
