@@ -73,7 +73,7 @@ export function AddCandidateDialog({ open, onOpenChange, jobs, defaultJobId, com
         const result = await supabase
           .from("candidates")
           .insert({ ...c, phone: c.phone || null, email, linkedin_url: c.linkedin_url || null, github_url: c.github_url || null, notes: c.notes || null, ...(companyId ? { company_id: companyId } : {}) })
-          .select("id")
+          .select("id,phone")
           .single();
         if (result.error?.code === "23505") {
           candidate = await findCandidate();
